@@ -10,8 +10,8 @@ OmniBridge unifies Windows, macOS, Android, and iPhone/iPad gadgets into a singl
    - Runs locally on your laptop using Node.js 22+ and `@nut-tree-fork/nut-js` (prebuilt binaries—no `node-gyp` needed).
    - Moves the real OS cursor, executes mouse clicks/scrolls, triggers slideshow & media keys, locks the OS screen (`LockWorkStation` on Windows), mirrors the OS clipboard, and streams live CPU/RAM/Battery telemetry (`systeminformation`).
 3. **`client/` (React + Vite + Tailwind Dual Interface):**
-   - **Desktop Hub:** QR Pairing Card (with LAN IP auto-detection + optional HTTPS Tunnel override), Live 3D Spatial Phone Twin, OS Sandbox & Capability Matrix, Universal Clipboard Bridge, Automation Rules, and Live Telemetry.
-   - **Mobile Spatial Remote:** Precision Touchpad + Scroll Strip, 60Hz Gyroscope Air-Mouse (with smooth dead-zone + clutch trigger), Keynote Slide/Media Deck, 1-Tap Screen Lock, and Clipboard Teleport.
+   - **Desktop Hub:** Guided 3-step onboarding bar, Dark/Light Theme toggle, QR Pairing Card (auto-detects LAN or Render HTTPS origin), Live 3D Phone Tilt Twin, **Wireless Phone Camera Studio (WebRTC + PNG Snapshot)**, **Hybrid File Teleport (WebRTC DataChannel + Encrypted Relay Fallback + SHA-256 verification)**, Universal Clipboard Bridge, Smart Auto-Actions (including Low-Battery Desktop Alert), and **Live Performance & Benchmarks Modal**.
+   - **Mobile Spatial Remote:** 4-tab controller (**Mouse & Aim** Touchpad/Scroll/60Hz Gyro, **Slides & Lock**, **Files & Clip**, and **Camera** stream with front/back lens flip) + Dark/Light Mode.
 
 ---
 

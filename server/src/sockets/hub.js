@@ -37,7 +37,11 @@ function clamp(num, min, max) {
 export function attachOmniHub(io) {
   const hostAgents = new Map(); // socketId -> { deviceId, name, os, telemetry, socket }
   const roomClipboard = new Map(); // roomCode -> { text, fromDevice, updatedAt }
+  const roomMobileTelemetry = new Map(); // roomCode -> { batteryPercent, isCharging, networkType, updatedAt }
+  const lowBatteryNotified = new Map(); // roomCode -> timestamp
   const mobileDisconnectTimers = new Map(); // roomCode -> timeoutHandle
+
+  const MAX_RELAY_BYTES = 25 * 1024 * 1024; // 25 MB safety limit for cloud relay fallback
 
   function getPrimaryHostAgent() {
     for (const agent of hostAgents.values()) {
@@ -70,6 +74,7 @@ export function attachOmniHub(io) {
       logs,
       rules,
       clipboard: roomClipboard.get(roomCode) || null,
+      mobileTelemetry: roomMobileTelemetry.get(roomCode) || null,
       hostAgent: getHostAgentStatus()
     });
   }
@@ -308,10 +313,121 @@ export function attachOmniHub(io) {
     // WebRTC signaling hooks for Continuity Camera & P2P File Teleport
     socket.on('webrtc:signal', (payload = {}) => {
       if (!joinedRoom) return;
-      socket.to(joinedRoom).emit('webrtc:signal', {
+      const packet = {
         ...payload,
-        fromSocketId: socket.id
+        fromSocketId: socket.id,
+        fromDevice: clientMeta?.name || 'Device'
+      };
+      if (payload.targetSocketId) {
+        io.to(payload.targetSocketId).emit('webrtc:signal', packet);
+      } else {
+        socket.to(joinedRoom).emit('webrtc:signal', packet);
+      }
+    });
+
+    // Hybrid Relay Fallback for File Teleport when college Wi-Fi/NAT blocks direct WebRTC
+    socket.on('file:relay_start', (meta = {}, ack) => {
+      if (!joinedRoom) return;
+      if (Number(meta.size) > MAX_RELAY_BYTES) {
+        if (typeof ack === 'function') {
+          ack({ ok: false, error: 'Relay supports up to 25 MB; use local Wi-Fi P2P for larger files.' });
+        }
+        return;
+      }
+      socket.to(joinedRoom).emit('file:relay_start', {
+        ...meta,
+        fromSocketId: socket.id,
+        fromDevice: clientMeta?.name || 'Device'
       });
+      if (typeof ack === 'function') ack({ ok: true });
+    });
+
+    socket.on('file:relay_chunk', (payload = {}, ack) => {
+      if (!joinedRoom || !payload.transferId) return;
+      socket.to(joinedRoom).emit('file:relay_chunk', {
+        transferId: payload.transferId,
+        index: payload.index,
+        chunk: payload.chunk
+      });
+      if (typeof ack === 'function') ack({ ok: true });
+    });
+
+    socket.on('file:relay_end', (payload = {}, ack) => {
+      if (!joinedRoom || !payload.transferId) return;
+      socket.to(joinedRoom).emit('file:relay_end', {
+        transferId: payload.transferId
+      });
+      if (typeof ack === 'function') ack({ ok: true });
+    });
+
+    socket.on('transfer:complete', async (payload = {}) => {
+      if (!joinedRoom) return;
+      const bytes = Number(payload.bytes) || 0;
+      const durationMs = Math.max(1, Number(payload.durationMs) || 1);
+      const speedMbps = Number(((bytes / (1024 * 1024)) / (durationMs / 1000)).toFixed(2));
+      const transport = payload.transport === 'webrtc-p2p' ? 'webrtc-p2p' : 'relay';
+      await addLog({
+        roomCode: joinedRoom,
+        kind: 'file',
+        summary: `Transferred "${String(payload.fileName || 'file').slice(0, 60)}" (${(bytes / 1024).toFixed(1)} KB via ${transport === 'webrtc-p2p' ? 'Direct P2P' : 'Relay'})`,
+        bytes,
+        durationMs,
+        speedMbps,
+        transport,
+        sha256: String(payload.sha256 || '').slice(0, 64),
+        fromDevice: clientMeta?.name || 'Device'
+      });
+      await broadcastRoomSnapshot(joinedRoom);
+    });
+
+    socket.on('camera:status', async (payload = {}) => {
+      if (!joinedRoom) return;
+      socket.to(joinedRoom).emit('camera:status', {
+        active: Boolean(payload.active),
+        fromDevice: clientMeta?.name || 'Phone'
+      });
+      await addLog({
+        roomCode: joinedRoom,
+        kind: 'camera',
+        summary: payload.active ? 'Started Wireless Phone Camera stream' : 'Stopped Wireless Phone Camera stream',
+        transport: 'webrtc-p2p',
+        fromDevice: clientMeta?.name || 'Phone'
+      });
+      await broadcastRoomSnapshot(joinedRoom);
+    });
+
+    socket.on('mobile:telemetry', async (payload = {}) => {
+      if (!joinedRoom) return;
+      const entry = {
+        batteryPercent: typeof payload.batteryPercent === 'number' ? Math.round(payload.batteryPercent) : null,
+        isCharging: Boolean(payload.isCharging),
+        networkType: String(payload.networkType || 'unknown').slice(0, 20),
+        updatedAt: new Date().toISOString()
+      };
+      roomMobileTelemetry.set(joinedRoom, entry);
+      socket.to(joinedRoom).emit('mobile:telemetry_update', entry);
+
+      if (entry.batteryPercent !== null && !entry.isCharging) {
+        const rules = await listRules(joinedRoom);
+        const batRule = rules.find((r) => r.ruleKey === 'low_battery_alert');
+        const threshold = batRule?.config?.threshold ?? 20;
+        const lastAlert = lowBatteryNotified.get(joinedRoom) || 0;
+        if (batRule?.enabled && entry.batteryPercent <= threshold && Date.now() - lastAlert > 120000) {
+          lowBatteryNotified.set(joinedRoom, Date.now());
+          await markRuleTriggered(joinedRoom, 'low_battery_alert');
+          await addLog({
+            roomCode: joinedRoom,
+            kind: 'alert',
+            summary: `Phone battery low (${entry.batteryPercent}%)`,
+            fromDevice: clientMeta?.name || 'Phone'
+          });
+          io.to(joinedRoom).emit('rule:alert', {
+            ruleKey: 'low_battery_alert',
+            message: `Phone battery is low (${entry.batteryPercent}%)`
+          });
+          await broadcastRoomSnapshot(joinedRoom);
+        }
+      }
     });
 
     socket.on('disconnect', async () => {

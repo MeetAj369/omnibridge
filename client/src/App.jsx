@@ -12,7 +12,17 @@ export default function App() {
   const [manualCode, setManualCode] = useState(pairParam);
 
   const { theme, toggleTheme } = useTheme();
-  const { socketRef, connected, rttMs, snapshot, gyroPose, telemetry } = useOmniSocket();
+  const {
+    socketRef,
+    connected,
+    rttMs,
+    rttHistory,
+    snapshot,
+    gyroPose,
+    telemetry,
+    mobileTelemetry,
+    activeAlert
+  } = useOmniSocket();
 
   if (mode === 'mobile') {
     return (
@@ -34,9 +44,12 @@ export default function App() {
       socketRef={socketRef}
       connected={connected}
       rttMs={rttMs}
+      rttHistory={rttHistory}
       snapshot={snapshot}
       gyroPose={gyroPose}
       telemetry={telemetry}
+      mobileTelemetry={mobileTelemetry}
+      activeAlert={activeAlert}
       theme={theme}
       onToggleTheme={toggleTheme}
       onSwitchToMobile={(code) => {

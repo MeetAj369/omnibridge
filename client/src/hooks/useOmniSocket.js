@@ -6,19 +6,22 @@ export function useOmniSocket() {
   const socketRef = useRef(null);
   const [connected, setConnected] = useState(false);
   const [rttMs, setRttMs] = useState(null);
+  const [rttHistory, setRttHistory] = useState([]);
   const [snapshot, setSnapshot] = useState({
     code: null,
     devices: [],
     logs: [],
     rules: [],
     clipboard: null,
+    mobileTelemetry: null,
     hostAgent: { connected: false }
   });
   const [gyroPose, setGyroPose] = useState({ alpha: 0, beta: 0, gamma: 0, clutchActive: false });
   const [telemetry, setTelemetry] = useState(null);
+  const [mobileTelemetry, setMobileTelemetry] = useState(null);
+  const [activeAlert, setActiveAlert] = useState(null);
 
   useEffect(() => {
-    // Connects to SERVER_BASE_URL if set, or same-origin (Render single deploy / Vite dev proxy)
     const socket = io(SERVER_BASE_URL || undefined, {
       transports: ['websocket', 'polling'],
       reconnectionAttempts: 20,
@@ -33,6 +36,9 @@ export function useOmniSocket() {
       setSnapshot(data);
       if (data.hostAgent?.telemetry) {
         setTelemetry(data.hostAgent.telemetry);
+      }
+      if (data.mobileTelemetry) {
+        setMobileTelemetry(data.mobileTelemetry);
       }
     });
 
@@ -49,6 +55,15 @@ export function useOmniSocket() {
       }
     });
 
+    socket.on('mobile:telemetry_update', (entry) => {
+      setMobileTelemetry(entry);
+    });
+
+    socket.on('rule:alert', (alert) => {
+      setActiveAlert(alert);
+      setTimeout(() => setActiveAlert(null), 6000);
+    });
+
     socket.on('clipboard:sync', (entry) => {
       setSnapshot((prev) => ({ ...prev, clipboard: entry }));
     });
@@ -61,7 +76,9 @@ export function useOmniSocket() {
       if (!socket.connected) return;
       const start = performance.now();
       socket.emit('ping:probe', start, () => {
-        setRttMs(Math.round(performance.now() - start));
+        const sample = Math.round(performance.now() - start);
+        setRttMs(sample);
+        setRttHistory((prev) => [...prev.slice(-29), sample]);
       });
     }, 3000);
 
@@ -76,8 +93,11 @@ export function useOmniSocket() {
     socketRef,
     connected,
     rttMs,
+    rttHistory,
     snapshot,
     gyroPose,
-    telemetry
+    telemetry,
+    mobileTelemetry,
+    activeAlert
   };
 }

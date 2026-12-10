@@ -2,23 +2,31 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  Camera,
   Check,
   Clipboard,
   Compass,
   Copy,
+  FileUp,
   Lock,
   Monitor,
   MousePointer2,
   Play,
   Presentation,
+  RefreshCw,
   RotateCcw,
   Send,
   ShieldAlert,
+  Video,
+  VideoOff,
   Volume2,
   VolumeX,
   Wifi
 } from 'lucide-react';
 import { ThemeToggle } from '../components/ThemeToggle';
+import { FileDropCard } from '../components/FileDropCard';
+import { useFileTeleport } from '../hooks/useFileTeleport';
+import { useContinuityCamera } from '../hooks/useContinuityCamera';
 import { detectDeviceProfile, getOrCreateDeviceId } from '../utils/capabilities';
 import { GyroCursorFilter } from '../utils/gyroMath';
 
@@ -47,10 +55,32 @@ export function MobileRemote({
   const [copiedClip, setCopiedClip] = useState(false);
   const [actionFeedback, setActionFeedback] = useState('');
 
+  const { sendFile, transferState, receivedFiles, sentFiles, errorMsg } = useFileTeleport(
+    socketRef,
+    connected
+  );
+  const {
+    streaming: camStreaming,
+    facingMode,
+    cameraError,
+    localStream,
+    startCamera,
+    stopCamera,
+    flipCamera
+  } = useContinuityCamera(socketRef, connected, 'sender');
+
   const touchStateRef = useRef({ lastX: 0, lastY: 0, startX: 0, startY: 0, startTime: 0, moved: false });
   const scrollStateRef = useRef({ lastY: 0 });
   const gyroFilterRef = useRef(new GyroCursorFilter({ sensitivity: 19 }));
   const clutchRef = useRef(false);
+  const localVideoRef = useRef(null);
+
+  useEffect(() => {
+    if (localVideoRef.current) {
+      localVideoRef.current.srcObject = localStream || null;
+      if (localStream) localVideoRef.current.play().catch(() => {});
+    }
+  }, [localStream, activeTab]);
 
   useEffect(() => {
     gyroFilterRef.current.setSensitivity(gyroSensitivity);
@@ -62,6 +92,31 @@ export function MobileRemote({
       gyroFilterRef.current.reset();
     }
   }, [clutchActive]);
+
+  // Periodically emit battery & connection telemetry from mobile phone when supported
+  useEffect(() => {
+    if (!joinedCode || !connected) return;
+
+    async function emitMobileTelemetry() {
+      let batteryPercent = null;
+      let isCharging = false;
+      try {
+        if (navigator.getBattery) {
+          const bat = await navigator.getBattery();
+          batteryPercent = Math.round(bat.level * 100);
+          isCharging = Boolean(bat.charging);
+        }
+      } catch {
+        // iOS Safari omits Battery API cleanly
+      }
+      const networkType = navigator.connection?.effectiveType || 'wifi/cellular';
+      socketRef.current?.emit('mobile:telemetry', { batteryPercent, isCharging, networkType });
+    }
+
+    emitMobileTelemetry();
+    const timer = setInterval(emitMobileTelemetry, 15000);
+    return () => clearInterval(timer);
+  }, [joinedCode, connected, socketRef]);
 
   function joinRoom(targetCode) {
     const clean = String(targetCode || codeInput).trim().toUpperCase();
@@ -296,7 +351,7 @@ export function MobileRemote({
 
       {!hostOnline && (
         <div className="bg-amber-500/15 border-b border-amber-500/30 text-amber-800 dark:text-amber-200 text-[11px] text-center py-1.5 px-3">
-          Tip: Start <strong>Laptop Helper</strong> on your Windows PC so cursor &amp; locks respond.
+          Tip: Start <strong>Laptop Helper</strong> on your Windows PC for mouse &amp; screen lock (Files, Clipboard &amp; Camera already work!).
         </div>
       )}
 
@@ -307,10 +362,10 @@ export function MobileRemote({
       )}
 
       {/* Main Controller Body */}
-      <div className="flex-1 p-3 flex flex-col gap-3 max-w-md w-full mx-auto">
+      <div className="flex-1 p-3 flex flex-col gap-3 max-w-md w-full mx-auto overflow-y-auto">
         {activeTab === 'control' && (
           <>
-            <div className="flex gap-2 flex-1 min-h-[250px]">
+            <div className="flex gap-2 flex-1 min-h-[240px]">
               <div
                 onPointerDown={onPadPointerDown}
                 onPointerMove={onPadPointerMove}
@@ -374,7 +429,7 @@ export function MobileRemote({
 
               {!window.isSecureContext ? (
                 <div className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-xl p-2.5">
-                  Touchpad works now! Open over HTTPS (like Render) to also unlock Air-Mouse motion.
+                  Touchpad works now! Open over HTTPS (like Render) to unlock Air-Mouse motion.
                 </div>
               ) : !gyroReady ? (
                 <button
@@ -519,66 +574,138 @@ export function MobileRemote({
           </div>
         )}
 
-        {activeTab === 'clipboard' && (
+        {activeTab === 'share' && (
+          <div className="space-y-3 flex-1">
+            <FileDropCard
+              onSendFile={sendFile}
+              transferState={transferState}
+              receivedFiles={receivedFiles}
+              sentFiles={sentFiles}
+              errorMsg={errorMsg}
+              compact
+            />
+
+            <div className="glass-panel rounded-2xl p-4 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-bold text-indigo-700 dark:text-indigo-300">
+                <Clipboard className="w-4 h-4" />
+                Shared Clipboard
+              </div>
+
+              <div className="space-y-2">
+                <div className="rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 text-xs font-mono min-h-[56px] break-words">
+                  {snapshot.clipboard?.text || 'Nothing sent from laptop yet.'}
+                </div>
+                <button
+                  onClick={() => {
+                    if (!snapshot.clipboard?.text) return;
+                    navigator.clipboard.writeText(snapshot.clipboard.text);
+                    setCopiedClip(true);
+                    setTimeout(() => setCopiedClip(false), 1800);
+                  }}
+                  disabled={!snapshot.clipboard?.text}
+                  className="w-full py-2.5 rounded-xl bg-indigo-600 disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                >
+                  {copiedClip ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiedClip ? 'Copied to Phone!' : 'Copy to Phone Clipboard'}
+                </button>
+              </div>
+
+              <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                <textarea
+                  rows={3}
+                  value={clipDraft}
+                  onChange={(e) => setClipDraft(e.target.value)}
+                  placeholder="Paste any link or note to send to laptop..."
+                  className="w-full rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 p-2.5 text-xs focus:outline-none focus:border-cyan-500"
+                />
+                <button
+                  onClick={() => {
+                    if (!clipDraft.trim()) return;
+                    socketRef.current?.emit('clipboard:push', { text: clipDraft.trim() }, () => {
+                      flashMessage('Sent to Laptop!');
+                      setClipDraft('');
+                    });
+                  }}
+                  className="w-full py-2.5 rounded-xl bg-cyan-600 dark:bg-cyan-500 text-white dark:text-slate-950 font-bold text-xs inline-flex items-center justify-center gap-1.5"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  Send Text to Laptop
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'camera' && (
           <div className="glass-panel rounded-2xl p-4 space-y-4 flex-1">
-            <div className="flex items-center gap-2 text-xs font-bold text-cyan-700 dark:text-cyan-300">
-              <Clipboard className="w-4 h-4" />
-              Shared Clipboard
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-xs font-bold text-indigo-700 dark:text-indigo-300">
+                <Video className="w-4 h-4" />
+                Wireless Phone Camera
+              </div>
+              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                {camStreaming ? (facingMode === 'environment' ? 'Back Cam Live' : 'Front Cam Live') : 'Off'}
+              </span>
             </div>
 
-            <div className="space-y-2">
-              <div className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                Received from Laptop
-              </div>
-              <div className="rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 text-xs font-mono min-h-[84px] break-words">
-                {snapshot.clipboard?.text || 'Nothing sent from laptop yet.'}
-              </div>
-              <button
-                onClick={() => {
-                  if (!snapshot.clipboard?.text) return;
-                  navigator.clipboard.writeText(snapshot.clipboard.text);
-                  setCopiedClip(true);
-                  setTimeout(() => setCopiedClip(false), 1800);
-                }}
-                disabled={!snapshot.clipboard?.text}
-                className="w-full py-2.5 rounded-xl bg-indigo-600 disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
-              >
-                {copiedClip ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                {copiedClip ? 'Copied to Phone!' : 'Copy to Phone Clipboard'}
-              </button>
-            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Use your phone as a wireless webcam or document scanner straight onto your computer screen.
+            </p>
 
-            <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-              <div className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                Send Text or Link to Laptop
-              </div>
-              <textarea
-                rows={4}
-                value={clipDraft}
-                onChange={(e) => setClipDraft(e.target.value)}
-                placeholder="Paste any link, note, or text here..."
-                className="w-full rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 p-3 text-xs focus:outline-none focus:border-cyan-500"
+            <div className="rounded-xl overflow-hidden bg-slate-900 aspect-video border border-slate-300 dark:border-slate-800 flex items-center justify-center">
+              <video
+                ref={localVideoRef}
+                playsInline
+                autoPlay
+                muted
+                className={`w-full h-full object-cover ${localStream ? 'block' : 'hidden'}`}
               />
-              <button
-                onClick={() => {
-                  if (!clipDraft.trim()) return;
-                  socketRef.current?.emit('clipboard:push', { text: clipDraft.trim() }, () => {
-                    flashMessage('Sent to Laptop!');
-                    setClipDraft('');
-                  });
-                }}
-                className="w-full py-3 rounded-xl bg-cyan-600 dark:bg-cyan-500 text-white dark:text-slate-950 font-bold text-xs inline-flex items-center justify-center gap-1.5"
-              >
-                <Send className="w-3.5 h-3.5" />
-                Send to Laptop
-              </button>
+              {!localStream && (
+                <div className="text-center text-xs text-slate-400 space-y-1 px-4">
+                  <VideoOff className="w-6 h-6 mx-auto text-slate-500" />
+                  <div>Camera preview appears here</div>
+                </div>
+              )}
             </div>
+
+            {cameraError && (
+              <div className="text-xs text-rose-700 dark:text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-xl p-2.5">
+                {cameraError}
+              </div>
+            )}
+
+            {!camStreaming ? (
+              <button
+                onClick={() => startCamera('environment')}
+                className="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm inline-flex items-center justify-center gap-2"
+              >
+                <Camera className="w-4 h-4" />
+                Start Wireless Camera
+              </button>
+            ) : (
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  onClick={flipCamera}
+                  className="py-3 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-bold text-xs inline-flex items-center justify-center gap-1.5"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Flip Camera
+                </button>
+                <button
+                  onClick={stopCamera}
+                  className="py-3 rounded-xl bg-rose-600 text-white font-bold text-xs inline-flex items-center justify-center gap-1.5"
+                >
+                  <VideoOff className="w-3.5 h-3.5" />
+                  Stop Stream
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
 
       {/* Bottom Tab Navigation */}
-      <nav className="border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 grid grid-cols-3 text-[11px] font-semibold">
+      <nav className="border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 grid grid-cols-4 text-[10px] font-semibold">
         <button
           onClick={() => setActiveTab('control')}
           className={`py-3 flex flex-col items-center gap-1 ${
@@ -586,7 +713,7 @@ export function MobileRemote({
           }`}
         >
           <MousePointer2 className="w-4 h-4" />
-          Mouse &amp; Aim
+          Mouse
         </button>
         <button
           onClick={() => setActiveTab('deck')}
@@ -595,16 +722,25 @@ export function MobileRemote({
           }`}
         >
           <Presentation className="w-4 h-4" />
-          Slides &amp; Lock
+          Slides/Lock
         </button>
         <button
-          onClick={() => setActiveTab('clipboard')}
+          onClick={() => setActiveTab('share')}
           className={`py-3 flex flex-col items-center gap-1 ${
-            activeTab === 'clipboard' ? 'text-cyan-600 dark:text-cyan-400' : 'text-slate-500 dark:text-slate-400'
+            activeTab === 'share' ? 'text-cyan-600 dark:text-cyan-400' : 'text-slate-500 dark:text-slate-400'
           }`}
         >
-          <Clipboard className="w-4 h-4" />
-          Clipboard
+          <FileUp className="w-4 h-4" />
+          Files/Clip
+        </button>
+        <button
+          onClick={() => setActiveTab('camera')}
+          className={`py-3 flex flex-col items-center gap-1 ${
+            activeTab === 'camera' ? 'text-cyan-600 dark:text-cyan-400' : 'text-slate-500 dark:text-slate-400'
+          }`}
+        >
+          <Video className="w-4 h-4" />
+          Camera
         </button>
       </nav>
     </div>

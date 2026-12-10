@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   CheckCircle2,
   Circle,
   Clipboard,
   Copy,
   Database,
+  Gauge,
   HelpCircle,
   Lock,
   Play,
@@ -24,6 +26,11 @@ import { TelemetryPanel } from '../components/TelemetryPanel';
 import { CapabilityMatrix } from '../components/CapabilityMatrix';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { SetupGuideModal } from '../components/SetupGuideModal';
+import { FileDropCard } from '../components/FileDropCard';
+import { CameraStudioCard } from '../components/CameraStudioCard';
+import { BenchmarksModal } from '../components/BenchmarksModal';
+import { useFileTeleport } from '../hooks/useFileTeleport';
+import { useContinuityCamera } from '../hooks/useContinuityCamera';
 import { detectDeviceProfile, getOrCreateDeviceId } from '../utils/capabilities';
 import { apiUrl } from '../config/env';
 
@@ -35,6 +42,10 @@ const FRIENDLY_RULE_LABELS = {
   disconnect_auto_lock: {
     name: 'Auto-Lock When Phone Walks Away',
     description: 'Locks your Windows screen automatically 15 seconds after your phone disconnects.'
+  },
+  low_battery_alert: {
+    name: 'Phone Low-Battery Alert',
+    description: 'Alerts this screen when your connected phone drops below 20% battery.'
   }
 };
 
@@ -42,16 +53,21 @@ const KIND_LABELS = {
   pairing: 'Device',
   clipboard: 'Clipboard',
   os_action: 'Control',
-  file: 'File'
+  file: 'File',
+  camera: 'Camera',
+  alert: 'Alert'
 };
 
 export function DesktopHub({
   socketRef,
   connected,
   rttMs,
+  rttHistory,
   snapshot,
   gyroPose,
   telemetry,
+  mobileTelemetry,
+  activeAlert,
   theme,
   onToggleTheme,
   onSwitchToMobile
@@ -62,6 +78,17 @@ export function DesktopHub({
   const [clipInput, setClipInput] = useState('');
   const [copiedClip, setCopiedClip] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [benchmarksOpen, setBenchmarksOpen] = useState(false);
+
+  const { sendFile, transferState, receivedFiles, sentFiles, errorMsg } = useFileTeleport(
+    socketRef,
+    connected
+  );
+  const { streaming: cameraStreaming, remoteStream } = useContinuityCamera(
+    socketRef,
+    connected,
+    'receiver'
+  );
 
   useEffect(() => {
     fetch(apiUrl('/api/network-info'))
@@ -141,6 +168,15 @@ export function DesktopHub({
         serverOrigin={window.location.origin}
       />
 
+      <BenchmarksModal
+        open={benchmarksOpen}
+        onClose={() => setBenchmarksOpen(false)}
+        rttHistory={rttHistory}
+        logs={snapshot.logs}
+        telemetry={telemetry}
+        mobileTelemetry={mobileTelemetry}
+      />
+
       {/* Top Navigation Bar */}
       <header className="border-b border-slate-200/90 dark:border-slate-800/80 bg-white/80 dark:bg-slate-950/80 backdrop-blur-md sticky top-0 z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -156,7 +192,7 @@ export function DesktopHub({
                 </span>
               </h1>
               <p className="text-xs text-slate-600 dark:text-slate-400">
-                Turn any phone into a wireless mouse, presentation remote &amp; shared clipboard
+                Wireless mouse, presentation remote, file teleport, phone camera &amp; shared clipboard
               </p>
             </div>
           </div>
@@ -174,16 +210,23 @@ export function DesktopHub({
             </span>
 
             <span
-              className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border ${
+              className={`hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border ${
                 dbConnected
                   ? 'bg-indigo-500/10 border-indigo-500/30 text-indigo-700 dark:text-indigo-300'
                   : 'bg-white/80 dark:bg-slate-800/90 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'
               }`}
-              title={health?.database?.error || 'Database status'}
             >
               <Database className="w-3.5 h-3.5" />
               {dbConnected ? 'Cloud Saved' : 'Live Session'}
             </span>
+
+            <button
+              onClick={() => setBenchmarksOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-medium cursor-pointer"
+            >
+              <Gauge className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+              Benchmarks
+            </button>
 
             <button
               onClick={() => setSetupOpen(true)}
@@ -205,6 +248,15 @@ export function DesktopHub({
           </div>
         </div>
       </header>
+
+      {activeAlert && (
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-4">
+          <div className="rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-800 dark:text-amber-200 px-4 py-2.5 text-xs font-semibold flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            {activeAlert.message}
+          </div>
+        </div>
+      )}
 
       {/* Simple 3-Step Onboarding Strip */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-5">
@@ -243,7 +295,7 @@ export function DesktopHub({
               </div>
               <div className="text-[11px] text-slate-600 dark:text-slate-400">
                 {phoneOnline
-                  ? 'Phone connected! Open any controller tab.'
+                  ? 'Phone connected! Try Mouse, Files, or Camera.'
                   : 'Point iPhone/Android camera at the QR below'}
               </div>
             </div>
@@ -260,7 +312,7 @@ export function DesktopHub({
                 3. Control Wirelessly
               </div>
               <div className="text-[11px] text-slate-600 dark:text-slate-400">
-                Move cursor, flip slides, copy text, or lock PC
+                Move cursor, drop files, stream camera, or lock PC
               </div>
             </div>
           </div>
@@ -268,7 +320,7 @@ export function DesktopHub({
       </section>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Left Column: QR Pairing + Connected Devices */}
+        {/* Left Column: QR Pairing + Wireless Phone Camera + Connected Devices */}
         <div className="lg:col-span-4 space-y-5">
           <QrPairingCard
             code={roomCode}
@@ -278,12 +330,21 @@ export function DesktopHub({
               initRoom('');
             }}
           />
+          <CameraStudioCard streaming={cameraStreaming} remoteStream={remoteStream} />
           <CapabilityMatrix devices={snapshot.devices} hostAgent={snapshot.hostAgent} />
         </div>
 
-        {/* Center Column: 3D Phone Tilt View + Shared Clipboard + Quick Controls */}
+        {/* Center Column: 3D Phone Tilt + File Teleport + Shared Clipboard + Quick Controls */}
         <div className="lg:col-span-4 space-y-5">
           <DeviceTwin3D gyroPose={gyroPose} />
+
+          <FileDropCard
+            onSendFile={sendFile}
+            transferState={transferState}
+            receivedFiles={receivedFiles}
+            sentFiles={sentFiles}
+            errorMsg={errorMsg}
+          />
 
           <div className="glass-panel rounded-2xl p-5 space-y-3">
             <div className="flex items-center justify-between">
@@ -295,10 +356,6 @@ export function DesktopHub({
               </div>
               <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Instant</span>
             </div>
-
-            <p className="text-xs text-slate-600 dark:text-slate-400">
-              Send a link or note below and copy it on your phone (or send text from your phone here).
-            </p>
 
             {snapshot.clipboard?.text ? (
               <div className="rounded-xl bg-slate-100 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-3 space-y-2">
@@ -320,7 +377,7 @@ export function DesktopHub({
               </div>
             ) : (
               <div className="text-xs text-slate-500 dark:text-slate-400 rounded-xl border border-dashed border-slate-300 dark:border-slate-800 p-3 text-center">
-                No text shared yet. Type anything below to send to your phone!
+                Type a link or note below to copy it onto your phone!
               </div>
             )}
 
@@ -446,7 +503,7 @@ export function DesktopHub({
                 Recent Activity
               </h3>
             </div>
-            <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
+            <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
               {(snapshot.logs || []).length === 0 ? (
                 <p className="text-xs text-slate-500 dark:text-slate-400">No activity yet.</p>
               ) : (

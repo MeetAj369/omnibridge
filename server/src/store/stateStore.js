@@ -25,6 +25,13 @@ const DEFAULT_RULES = [
     description: 'Automatically lock Windows/macOS when the paired mobile remote disconnects for >15s.',
     enabled: false,
     config: { timeoutMs: 15000 }
+  },
+  {
+    ruleKey: 'low_battery_alert',
+    name: 'Phone Low-Battery Desktop Alert',
+    description: 'Warn on the Laptop Hub when the connected phone battery drops below 20%.',
+    enabled: true,
+    config: { threshold: 20 }
   }
 ];
 
@@ -191,6 +198,8 @@ export async function addLog(entry) {
     kind: entry.kind,
     summary: entry.summary,
     bytes: entry.bytes || 0,
+    durationMs: entry.durationMs || 0,
+    speedMbps: entry.speedMbps || 0,
     transport: entry.transport || 'websocket',
     sha256: entry.sha256 || '',
     fromDevice: entry.fromDevice || 'system',
