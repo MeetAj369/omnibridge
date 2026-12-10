@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { DesktopHub } from './pages/DesktopHub';
 import { MobileRemote } from './pages/MobileRemote';
 import { useOmniSocket } from './hooks/useOmniSocket';
+import { useTheme } from './components/ThemeToggle';
 
 export default function App() {
   const params = new URLSearchParams(window.location.search);
@@ -10,6 +11,7 @@ export default function App() {
   const [mode, setMode] = useState(() => (pairParam ? 'mobile' : 'desktop'));
   const [manualCode, setManualCode] = useState(pairParam);
 
+  const { theme, toggleTheme } = useTheme();
   const { socketRef, connected, rttMs, snapshot, gyroPose, telemetry } = useOmniSocket();
 
   if (mode === 'mobile') {
@@ -20,6 +22,8 @@ export default function App() {
         connected={connected}
         rttMs={rttMs}
         snapshot={snapshot}
+        theme={theme}
+        onToggleTheme={toggleTheme}
         onSwitchToDesktop={() => setMode('desktop')}
       />
     );
@@ -33,6 +37,8 @@ export default function App() {
       snapshot={snapshot}
       gyroPose={gyroPose}
       telemetry={telemetry}
+      theme={theme}
+      onToggleTheme={toggleTheme}
       onSwitchToMobile={(code) => {
         if (code) setManualCode(code);
         setMode('mobile');

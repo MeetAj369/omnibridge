@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Copy, Check, Globe, QrCode, RefreshCw } from 'lucide-react';
+import { Copy, Check, ChevronDown, ChevronUp, QrCode, RefreshCw } from 'lucide-react';
 
 export function QrPairingCard({ code, networkInfo, onRotateCode }) {
   const [tunnelUrl, setTunnelUrl] = useState('');
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const isRemoteBrowser = !/^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname);
@@ -22,64 +23,84 @@ export function QrPairingCard({ code, networkInfo, onRotateCode }) {
   }
 
   return (
-    <div className="glass-panel rounded-2xl p-4 space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="glass-panel rounded-2xl p-5 space-y-4">
+      <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <QrCode className="w-4 h-4 text-cyan-400" />
-          <h3 className="text-sm font-semibold text-slate-100">Instant QR Device Pairing</h3>
+          <QrCode className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+            Connect Your Phone
+          </h3>
         </div>
         <button
           onClick={onRotateCode}
-          className="inline-flex items-center gap-1 text-[11px] text-cyan-300 hover:text-cyan-200 bg-cyan-500/10 border border-cyan-500/25 px-2.5 py-1 rounded-lg cursor-pointer"
+          className="inline-flex items-center gap-1 text-xs font-medium text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/15 bg-cyan-500/10 border border-cyan-500/30 px-2.5 py-1 rounded-lg cursor-pointer"
         >
           <RefreshCw className="w-3 h-3" />
           New Code
         </button>
       </div>
 
+      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+        Point your phone&apos;s camera at this QR code to open the remote control. <strong>No app download needed.</strong>
+      </p>
+
       <div className="flex flex-col sm:flex-row items-center gap-4">
-        <div className="p-3 rounded-2xl bg-white shadow-lg shrink-0">
+        <div className="p-3 rounded-2xl bg-white border border-slate-200 shadow-md shrink-0">
           <QRCodeSVG value={pairUrl} size={136} level="M" />
         </div>
 
-        <div className="flex-1 space-y-2.5 w-full">
+        <div className="flex-1 space-y-3 w-full">
           <div>
-            <div className="text-[11px] uppercase tracking-wider text-slate-400">Room Pairing Code</div>
-            <div className="text-2xl font-mono font-bold tracking-[0.22em] text-cyan-300">
+            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              6-Digit Pairing Code
+            </div>
+            <div className="text-2xl font-mono font-bold tracking-[0.22em] text-cyan-700 dark:text-cyan-300">
               {code || '------'}
             </div>
           </div>
 
-          <div className="space-y-1">
-            <div className="text-[11px] text-slate-400 flex items-center justify-between">
-              <span>Pair URL (Scan with Phone Camera)</span>
+          <div className="space-y-1.5">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between">
+              <span>Direct Phone Link</span>
               <button
                 onClick={copyLink}
-                className="inline-flex items-center gap-1 text-cyan-400 hover:text-cyan-300 cursor-pointer"
+                className="inline-flex items-center gap-1 font-medium text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer"
               >
                 {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                {copied ? 'Copied' : 'Copy'}
+                {copied ? 'Copied!' : 'Copy Link'}
               </button>
             </div>
-            <div className="text-[11px] font-mono break-all bg-slate-900/90 border border-slate-800 rounded-lg px-2.5 py-1.5 text-slate-300">
+            <div className="text-[11px] font-mono break-all bg-slate-100 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-2 text-slate-700 dark:text-slate-300">
               {pairUrl}
             </div>
           </div>
         </div>
       </div>
 
-      <div className="space-y-1.5 pt-1 border-t border-slate-800/80">
-        <label className="text-[11px] text-slate-400 flex items-center gap-1.5">
-          <Globe className="w-3.5 h-3.5 text-indigo-400" />
-          Optional HTTPS Tunnel URL (Unlocks iPhone/Android Gyro & Camera)
-        </label>
-        <input
-          type="url"
-          value={tunnelUrl}
-          onChange={(e) => setTunnelUrl(e.target.value)}
-          placeholder="e.g. https://your-tunnel.trycloudflare.com"
-          className="w-full rounded-xl bg-slate-900/90 border border-slate-700/80 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
-        />
+      <div className="pt-1 border-t border-slate-200 dark:border-slate-800/80">
+        <button
+          type="button"
+          onClick={() => setShowAdvanced((v) => !v)}
+          className="text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+        >
+          {showAdvanced ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          Advanced: Custom Local Wi-Fi / HTTPS Tunnel URL
+        </button>
+
+        {showAdvanced && (
+          <div className="mt-2.5 space-y-1.5">
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Only needed if running locally on Wi-Fi without Render and you want iPhone/Android motion tilt unlocked via a tunnel.
+            </p>
+            <input
+              type="url"
+              value={tunnelUrl}
+              onChange={(e) => setTunnelUrl(e.target.value)}
+              placeholder="e.g. https://your-tunnel.trycloudflare.com"
+              className="w-full rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-slate-300 dark:border-slate-700/80 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-cyan-500"
+            />
+          </div>
+        )}
       </div>
     </div>
   );
