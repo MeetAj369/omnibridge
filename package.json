@@ -4,7 +4,7 @@
   "private": true,
   "description": "OmniBridge - Cross-OS Gadget Continuity & Spatial Proximity Ecosystem (MERN + Node Host Agent)",
   "scripts": {
-    "render-build": "npm install --prefix server && npm install --prefix client && npm run build --prefix client",
+    "render-build": "npm install --prefix server && npm install --include=dev --prefix client && npm run build --prefix client",
     "start": "node server/src/index.js",
     "dev:server": "npm --prefix server run dev",
     "dev:agent": "npm --prefix host-agent run dev",
