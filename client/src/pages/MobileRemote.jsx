@@ -148,9 +148,11 @@ export function MobileRemote({
     );
   }
 
+  // Re-join room automatically on initial connect AND after iOS/Android sleep/wake socket reconnects
   useEffect(() => {
-    if (connected && initialCode && !joinedCode) {
-      joinRoom(initialCode);
+    const activeCode = joinedCode || initialCode;
+    if (connected && activeCode) {
+      joinRoom(activeCode);
     }
   }, [connected, initialCode]);
 
@@ -209,7 +211,7 @@ export function MobileRemote({
   function sendOsAction(action, label) {
     socketRef.current?.emit('spatial:os_action', { action }, (res) => {
       if (res?.ok) flashMessage(label || `Done: ${action}`);
-      else flashMessage('Start the Laptop Helper on your PC first');
+      else flashMessage(res?.reason || 'Start the Laptop Helper on your PC first');
     });
   }
 
@@ -704,8 +706,8 @@ export function MobileRemote({
         )}
       </div>
 
-      {/* Bottom Tab Navigation */}
-      <nav className="border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 grid grid-cols-4 text-[10px] font-semibold">
+      {/* Bottom Tab Navigation (safe-area padded for iPhone home indicator) */}
+      <nav className="border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 grid grid-cols-4 text-[10px] font-semibold pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <button
           onClick={() => setActiveTab('control')}
           className={`py-3 flex flex-col items-center gap-1 ${

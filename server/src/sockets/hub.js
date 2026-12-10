@@ -99,6 +99,9 @@ export function attachOmniHub(io) {
     let joinedRoom = null;
     let clientMeta = null;
 
+    // Immediately inform newly connected/reconnected browser clients of live Host Agent state
+    socket.emit('host:status', getHostAgentStatus());
+
     socket.on('host:register', async (payload = {}, ack) => {
       const expected = process.env.HOST_AGENT_SECRET || 'omnibridge-local-bridge-2026';
       if (payload.secret !== expected) {
@@ -263,7 +266,10 @@ export function attachOmniHub(io) {
     });
 
     socket.on('spatial:os_action', async (payload = {}, ack) => {
-      if (!joinedRoom) return;
+      if (!joinedRoom) {
+        if (typeof ack === 'function') ack({ ok: false, reason: 'Reconnecting to room...' });
+        return;
+      }
       const res = await executeOsAction(joinedRoom, payload.action, clientMeta?.name);
       await broadcastRoomSnapshot(joinedRoom);
       if (typeof ack === 'function') ack(res);
