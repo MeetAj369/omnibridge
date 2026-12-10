@@ -1,0 +1,24 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body {
+    overscroll-behavior: none;
+  }
+}
+
+.glass-panel {
+  background: linear-gradient(155deg, rgba(15, 23, 42, 0.85), rgba(9, 14, 28, 0.92));
+  border: 1px solid rgba(56, 189, 248, 0.16);
+  box-shadow: 0 20px 50px -25px rgba(0, 0, 0, 0.85);
+  backdrop-filter: blur(16px);
+}
+
+.cyber-grid {
+  background-image:
+    radial-gradient(circle at 18% 12%, rgba(34, 211, 238, 0.12), transparent 36%),
+    radial-gradient(circle at 82% 18%, rgba(99, 102, 241, 0.12), transparent 38%),
+    linear-gradient(to right, rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+  background-size: auto, auto, 42px 42px, 42px 42px;
+}

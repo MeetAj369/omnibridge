@@ -1,0 +1,16 @@
+{
+  "name": "omnibridge-host-agent",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "dependencies": {
+    "@nut-tree-fork/nut-js": "^4.2.6",
+    "dotenv": "^16.4.7",
+    "socket.io-client": "^4.8.1",
+    "systeminformation": "^5.23.14"
+  }
+}
