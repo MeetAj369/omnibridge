@@ -13,6 +13,7 @@ import {
   Lock,
   Monitor,
   MousePointer2,
+  Move,
   PictureInPicture2,
   Play,
   Presentation,
@@ -26,12 +27,14 @@ import {
   Volume2,
   VolumeX,
   Wifi,
-  X
+  X,
+  Zap
 } from 'lucide-react';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { FileDropCard } from '../components/FileDropCard';
 import { useFileTeleport } from '../hooks/useFileTeleport';
 import { useContinuityCamera } from '../hooks/useContinuityCamera';
+import { useDirectControl } from '../hooks/useDirectControl';
 import { detectDeviceProfile, getOrCreateDeviceId } from '../utils/capabilities';
 import { GyroCursorFilter } from '../utils/gyroMath';
 import { CAMERA_QUALITY_PRESETS, getCameraPreset } from '../utils/cameraPresets';
@@ -62,6 +65,7 @@ export function MobileRemote({
   const [copiedClip, setCopiedClip] = useState(false);
   const [actionFeedback, setActionFeedback] = useState('');
   const [miniPipOpen, setMiniPipOpen] = useState(false);
+  const [pipPos, setPipPos] = useState({ x: null, y: null });
 
   const { sendFile, transferState, receivedFiles, sentFiles, errorMsg } = useFileTeleport(
     socketRef,
@@ -82,6 +86,14 @@ export function MobileRemote({
     forceRelayMode
   } = useContinuityCamera(socketRef, connected, 'sender');
 
+  // Direct WebRTC UDP channel (~5-12ms on same Wi-Fi!) with automatic Socket.io fallback
+  const { directActive, sendDirect } = useDirectControl(
+    socketRef,
+    connected,
+    'remote',
+    Boolean(joinedCode)
+  );
+
   const touchStateRef = useRef({
     active: false,
     lastX: 0,
@@ -96,27 +108,39 @@ export function MobileRemote({
   const clutchRef = useRef(false);
   const localVideoRef = useRef(null);
   const miniPipVideoRef = useRef(null);
-  const mouseBatchRef = useRef({ dx: 0, dy: 0 });
+  const pipDragRef = useRef({ active: false, offsetX: 0, offsetY: 0 });
 
-  // Batch & flush mouse/gyro deltas every 25ms so cloud WebSocket never drops or lags
+  // Sub-pixel floating accumulator so slow small finger moves never round to 0
+  const mouseAccumRef = useRef({ dx: 0, dy: 0 });
+
   useEffect(() => {
+    const flushIntervalMs = directActive ? 12 : 24;
     const timer = setInterval(() => {
-      const socket = socketRef.current;
-      const { dx, dy } = mouseBatchRef.current;
-      if (!socket || !socket.connected || (dx === 0 && dy === 0)) return;
-      mouseBatchRef.current.dx = 0;
-      mouseBatchRef.current.dy = 0;
-      socket.emit('spatial:mouse_move', {
-        dx: Math.max(-220, Math.min(220, Math.round(dx))),
-        dy: Math.max(-220, Math.min(220, Math.round(dy)))
-      });
-    }, 25);
+      const accum = mouseAccumRef.current;
+      const sendX = Math.trunc(accum.dx);
+      const sendY = Math.trunc(accum.dy);
+      if (sendX === 0 && sendY === 0) return;
+
+      accum.dx -= sendX;
+      accum.dy -= sendY;
+
+      const clampedX = Math.max(-220, Math.min(220, sendX));
+      const clampedY = Math.max(-220, Math.min(220, sendY));
+
+      if (!sendDirect({ t: 'm', dx: clampedX, dy: clampedY })) {
+        const socket = socketRef.current;
+        if (socket && socket.connected) {
+          socket.emit('spatial:mouse_move', { dx: clampedX, dy: clampedY });
+        }
+      }
+    }, flushIntervalMs);
+
     return () => clearInterval(timer);
-  }, [socketRef]);
+  }, [directActive, sendDirect, socketRef]);
 
   function queueMouseDelta(dx, dy) {
-    mouseBatchRef.current.dx += dx;
-    mouseBatchRef.current.dy += dy;
+    mouseAccumRef.current.dx += dx;
+    mouseAccumRef.current.dy += dy;
   }
 
   useEffect(() => {
@@ -124,11 +148,24 @@ export function MobileRemote({
       localVideoRef.current.srcObject = localStream || null;
       if (localStream) localVideoRef.current.play().catch(() => {});
     }
-    if (miniPipVideoRef.current) {
-      miniPipVideoRef.current.srcObject = localStream || null;
-      if (localStream) miniPipVideoRef.current.play().catch(() => {});
+  }, [localStream, activeTab]);
+
+  // Clone stream for Mini-PiP so iOS Safari never freezes the main camera track
+  useEffect(() => {
+    const mini = miniPipVideoRef.current;
+    if (!mini) return;
+    let cloned = null;
+    if (miniPipOpen && localStream) {
+      cloned = localStream.clone();
+      mini.srcObject = cloned;
+      mini.play().catch(() => {});
+    } else {
+      mini.srcObject = null;
     }
-  }, [localStream, activeTab, miniPipOpen]);
+    return () => {
+      if (cloned) cloned.getTracks().forEach((t) => t.stop());
+    };
+  }, [localStream, miniPipOpen]);
 
   useEffect(() => {
     gyroFilterRef.current.setSensitivity(gyroSensitivity);
@@ -259,45 +296,27 @@ export function MobileRemote({
     setTimeout(() => setActionFeedback(''), 2200);
   }
 
+  function sendMouseClick(button) {
+    if (!sendDirect({ t: 'c', b: button })) {
+      socketRef.current?.emit('spatial:mouse_click', { button });
+    }
+  }
+
   function sendOsAction(action, label) {
+    if (sendDirect({ t: 'a', action })) {
+      flashMessage(label || `Done: ${action}`);
+      return;
+    }
     socketRef.current?.emit('spatial:os_action', { action }, (res) => {
       if (res?.ok) flashMessage(label || `Done: ${action}`);
       else flashMessage(res?.reason || 'Start the Laptop Helper on your PC first');
     });
   }
 
-  async function toggleMobilePiP() {
-    const video = localVideoRef.current;
-    try {
-      if (document.pictureInPictureElement) {
-        await document.exitPictureInPicture();
-        return;
-      }
-      if (video) {
-        if (document.pictureInPictureEnabled && typeof video.requestPictureInPicture === 'function') {
-          await video.requestPictureInPicture();
-          return;
-        }
-        if (
-          typeof video.webkitSupportsPresentationMode === 'function' &&
-          video.webkitSupportsPresentationMode('picture-in-picture')
-        ) {
-          video.webkitSetPresentationMode('picture-in-picture');
-          return;
-        }
-      }
-    } catch {
-      // Fallback gracefully to in-app floating Mini-PiP
-    }
-    setMiniPipOpen((prev) => !prev);
-  }
-
   function onPadPointerDown(e) {
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore capture failure on unsupported touch environments
-    }
+    } catch {}
     touchStateRef.current = {
       active: true,
       lastX: e.clientX,
@@ -323,7 +342,10 @@ export function MobileRemote({
       st.moved = true;
     }
 
-    queueMouseDelta(rawDx * sensitivity, rawDy * sensitivity);
+    // Gentle speed curve: sniper precision on slow moves, smooth glide on fast swipes
+    const dist = Math.hypot(rawDx, rawDy);
+    const boost = 1 + Math.min(1.0, dist / 22);
+    queueMouseDelta(rawDx * sensitivity * boost, rawDy * sensitivity * boost);
   }
 
   function onPadPointerUp() {
@@ -332,16 +354,14 @@ export function MobileRemote({
     st.active = false;
     const elapsed = performance.now() - st.startTime;
     if (!st.moved && elapsed < 240) {
-      socketRef.current?.emit('spatial:mouse_click', { button: 'left' });
+      sendMouseClick('left');
     }
   }
 
   function onScrollDown(e) {
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
-    } catch {
-      // Ignore
-    }
+    } catch {}
     scrollStateRef.current = { active: true, lastY: e.clientY };
   }
 
@@ -351,12 +371,37 @@ export function MobileRemote({
     scrollStateRef.current.lastY = e.clientY;
     const step = Math.round(dy);
     if (step !== 0) {
-      socketRef.current?.emit('spatial:mouse_scroll', { dy: step });
+      if (!sendDirect({ t: 's', dy: step })) {
+        socketRef.current?.emit('spatial:mouse_scroll', { dy: step });
+      }
     }
   }
 
   function onScrollUp() {
     scrollStateRef.current.active = false;
+  }
+
+  function startPipDrag(e) {
+    const rect = e.currentTarget.parentElement.getBoundingClientRect();
+    pipDragRef.current = {
+      active: true,
+      offsetX: e.clientX - rect.left,
+      offsetY: e.clientY - rect.top
+    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+  }
+
+  function movePipDrag(e) {
+    if (!pipDragRef.current.active) return;
+    const x = Math.max(6, Math.min(window.innerWidth - 180, e.clientX - pipDragRef.current.offsetX));
+    const y = Math.max(48, Math.min(window.innerHeight - 160, e.clientY - pipDragRef.current.offsetY));
+    setPipPos({ x, y });
+  }
+
+  function stopPipDrag() {
+    pipDragRef.current.active = false;
   }
 
   if (!joinedCode) {
@@ -444,9 +489,15 @@ export function MobileRemote({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <span className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1 bg-emerald-500/10 px-2 py-0.5 rounded-full">
-            <Wifi className="w-3 h-3" />
-            {rttMs != null ? `${rttMs}ms` : '--'}
+          <span
+            className={`text-[11px] font-mono inline-flex items-center gap-1 px-2 py-0.5 rounded-full ${
+              directActive
+                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 font-semibold'
+                : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+            }`}
+          >
+            {directActive ? <Zap className="w-3 h-3" /> : <Wifi className="w-3 h-3" />}
+            {directActive ? 'Direct' : rttMs != null ? `${rttMs}ms` : '--'}
           </span>
           <ThemeToggle theme={theme} onToggle={onToggleTheme} compact />
           <button
@@ -495,6 +546,9 @@ export function MobileRemote({
                 <div className="text-xs text-slate-600 dark:text-slate-400 text-center mt-1">
                   Slide finger to move cursor · Tap once to click
                 </div>
+                <div className="text-[10px] mt-2 text-slate-500 dark:text-slate-400">
+                  {directActive ? 'Direct Wi-Fi Link ⚡ (Zero cloud delay)' : 'Cloud Mode (Keep Laptop tab open for Direct Link)'}
+                </div>
               </div>
 
               <div
@@ -513,19 +567,19 @@ export function MobileRemote({
 
             <div className="grid grid-cols-3 gap-2">
               <button
-                onClick={() => socketRef.current?.emit('spatial:mouse_click', { button: 'left' })}
+                onClick={() => sendMouseClick('left')}
                 className="py-3 rounded-xl bg-white dark:bg-slate-900 active:bg-amber-500/20 border border-slate-300 dark:border-slate-700 text-xs font-semibold shadow-sm"
               >
                 Left Click
               </button>
               <button
-                onClick={() => socketRef.current?.emit('spatial:mouse_click', { button: 'double' })}
+                onClick={() => sendMouseClick('double')}
                 className="py-3 rounded-xl bg-white dark:bg-slate-900 active:bg-amber-500/20 border border-slate-300 dark:border-slate-700 text-xs font-semibold shadow-sm"
               >
                 Double Click
               </button>
               <button
-                onClick={() => socketRef.current?.emit('spatial:mouse_click', { button: 'right' })}
+                onClick={() => sendMouseClick('right')}
                 className="py-3 rounded-xl bg-white dark:bg-slate-900 active:bg-amber-500/20 border border-slate-300 dark:border-slate-700 text-xs font-semibold shadow-sm"
               >
                 Right Click
@@ -701,13 +755,14 @@ export function MobileRemote({
               receivedFiles={receivedFiles}
               sentFiles={sentFiles}
               errorMsg={errorMsg}
+              directionLabel="Phone ↔ PC"
               compact
             />
 
             <div className="glass-panel rounded-2xl p-4 space-y-3">
               <div className="flex items-center gap-2 text-xs font-bold text-amber-700 dark:text-amber-300">
                 <Clipboard className="w-4 h-4" />
-                Shared Clipboard
+                Shared Clipboard (Phone ↔ PC)
               </div>
 
               <div className="space-y-2">
@@ -767,7 +822,6 @@ export function MobileRemote({
               </span>
             </div>
 
-            {/* 144p to 4K Quality Selector */}
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="text-slate-600 dark:text-slate-400 font-medium">Quality (144p–4K):</span>
               <select
@@ -799,7 +853,6 @@ export function MobileRemote({
               )}
             </div>
 
-            {/* Stream Info Bar */}
             <div className="rounded-xl bg-slate-100 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 px-3 py-2 text-[11px] space-y-1">
               <div className="flex items-center justify-between font-medium">
                 <span className="inline-flex items-center gap-1">
@@ -851,11 +904,11 @@ export function MobileRemote({
                   Flip
                 </button>
                 <button
-                  onClick={toggleMobilePiP}
+                  onClick={() => setMiniPipOpen((v) => !v)}
                   className="py-3 rounded-xl bg-slate-900 dark:bg-slate-800 text-white font-bold text-[11px] inline-flex items-center justify-center gap-1"
                 >
                   <PictureInPicture2 className="w-3.5 h-3.5 text-amber-400" />
-                  PiP
+                  {miniPipOpen ? 'Close PiP' : 'Float PiP'}
                 </button>
                 <button
                   onClick={stopCamera}
@@ -870,15 +923,35 @@ export function MobileRemote({
         )}
       </div>
 
-      {/* Floating Mini-PiP Window on Phone (Works across tabs & browsers!) */}
+      {/* Draggable Floating Mini-PiP Window on Phone (Works across all tabs & mobile browsers!) */}
       {miniPipOpen && localStream && (
-        <div className="fixed bottom-20 right-3 z-50 w-44 rounded-2xl overflow-hidden shadow-2xl border-2 border-amber-500/80 bg-slate-950">
-          <div className="px-2.5 py-1 bg-slate-900 flex items-center justify-between text-[10px] text-slate-200">
+        <div
+          style={
+            pipPos.x !== null
+              ? { left: `${pipPos.x}px`, top: `${pipPos.y}px` }
+              : { right: '12px', bottom: '84px' }
+          }
+          className="fixed z-50 w-44 rounded-2xl overflow-hidden shadow-2xl border-2 border-amber-500/80 bg-slate-950"
+        >
+          <div
+            onPointerDown={startPipDrag}
+            onPointerMove={movePipDrag}
+            onPointerUp={stopPipDrag}
+            onPointerCancel={stopPipDrag}
+            style={{ touchAction: 'none' }}
+            className="px-2.5 py-1 bg-slate-900 flex items-center justify-between text-[10px] text-slate-200 cursor-grab active:cursor-grabbing"
+          >
             <span className="font-semibold flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              <Move className="w-3 h-3 text-amber-400" />
               PiP · {activePreset.label}
             </span>
-            <button onClick={() => setMiniPipOpen(false)} className="p-0.5">
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setMiniPipOpen(false);
+              }}
+              className="p-0.5"
+            >
               <X className="w-3 h-3" />
             </button>
           </div>

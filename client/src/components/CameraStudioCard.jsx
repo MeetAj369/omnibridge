@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Camera,
   Download,
+  ExternalLink,
   Info,
+  Maximize2,
+  Move,
   PictureInPicture2,
   RefreshCw,
   Video,
@@ -29,13 +32,24 @@ export function CameraStudioCard({
   const [liveDims, setLiveDims] = useState({ w: 0, h: 0 });
   const [measuredFps, setMeasuredFps] = useState(0);
   const [miniPipOpen, setMiniPipOpen] = useState(false);
+  const [miniPipLarge, setMiniPipLarge] = useState(false);
+  const [osPipActive, setOsPipActive] = useState(false);
   const [pipNotice, setPipNotice] = useState('');
+
+  // Draggable coordinates for Floating Mini-PiP
+  const [pipPos, setPipPos] = useState({ x: null, y: null });
+  const dragRef = useRef({ active: false, offsetX: 0, offsetY: 0 });
 
   const hasVideo = Boolean(remoteStream);
   const hasRelay = Boolean(relayFrameUrl) && !hasVideo;
   const isLive = streaming && (hasVideo || hasRelay);
 
-  // Attach WebRTC stream to main & mini-PiP video elements
+  const supportsNativeOsPip =
+    typeof document !== 'undefined' &&
+    (Boolean(document.pictureInPictureEnabled) ||
+      (typeof HTMLVideoElement !== 'undefined' &&
+        'webkitSupportsPresentationMode' in HTMLVideoElement.prototype));
+
   useEffect(() => {
     const el = videoRef.current;
     if (el) {
@@ -47,18 +61,47 @@ export function CameraStudioCard({
         setLiveDims({ w: 0, h: 0 });
       }
     }
+  }, [remoteStream]);
+
+  // Keep Mini-PiP video cleanly synced using a cloned stream so main preview never freezes on Safari
+  useEffect(() => {
     const mini = miniPipVideoRef.current;
-    if (mini) {
-      if (remoteStream) {
-        mini.srcObject = remoteStream;
-        mini.play().catch(() => {});
-      } else {
-        mini.srcObject = null;
-      }
+    if (!mini) return;
+    let cloned = null;
+    if (miniPipOpen && remoteStream) {
+      cloned = remoteStream.clone();
+      mini.srcObject = cloned;
+      mini.play().catch(() => {});
+    } else {
+      mini.srcObject = null;
     }
+    return () => {
+      if (cloned) {
+        cloned.getTracks().forEach((t) => t.stop());
+      }
+    };
   }, [remoteStream, miniPipOpen]);
 
-  // Measure live WebRTC FPS
+  // Track native OS PiP events cleanly
+  useEffect(() => {
+    const v = videoRef.current;
+    const rv = relayPipVideoRef.current;
+    const onEnter = () => setOsPipActive(true);
+    const onLeave = () => setOsPipActive(false);
+
+    v?.addEventListener('enterpictureinpicture', onEnter);
+    v?.addEventListener('leavepictureinpicture', onLeave);
+    rv?.addEventListener('enterpictureinpicture', onEnter);
+    rv?.addEventListener('leavepictureinpicture', onLeave);
+
+    return () => {
+      v?.removeEventListener('enterpictureinpicture', onEnter);
+      v?.removeEventListener('leavepictureinpicture', onLeave);
+      rv?.removeEventListener('enterpictureinpicture', onEnter);
+      rv?.removeEventListener('leavepictureinpicture', onLeave);
+    };
+  }, []);
+
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !remoteStream) {
@@ -100,7 +143,6 @@ export function CameraStudioCard({
     };
   }, [remoteStream]);
 
-  // Paint Relay frames onto hidden canvas so native PiP also works in Relay mode where supported
   useEffect(() => {
     if (!hasRelay || !relayFrameUrl) return;
     const canvas = relayPipCanvasRef.current;
@@ -136,29 +178,28 @@ export function CameraStudioCard({
     link.click();
   }
 
-  /**
-   * Universal PiP: tries native OS Picture-in-Picture (Chrome, Edge, Android, Safari/iOS),
-   * and falls back cleanly to an in-app Floating Mini-PiP window across ALL browsers.
-   */
-  async function toggleUniversalPiP() {
+  async function toggleBrowserOsPip() {
     setPipNotice('');
     try {
       if (document.pictureInPictureElement) {
         await document.exitPictureInPicture();
+        setOsPipActive(false);
         return;
       }
 
       const targetVideo = hasVideo ? videoRef.current : relayPipVideoRef.current;
-      if (!hasVideo && relayPipCanvasRef.current && targetVideo && relayPipCanvasRef.current.captureStream) {
+      if (!hasVideo && relayPipCanvasRef.current && targetVideo?.captureStream) {
         if (!targetVideo.srcObject) {
           targetVideo.srcObject = relayPipCanvasRef.current.captureStream(12);
-          await targetVideo.play().catch(() => {});
         }
+        await targetVideo.play().catch(() => {});
       }
 
       if (targetVideo) {
+        await targetVideo.play().catch(() => {});
         if (document.pictureInPictureEnabled && typeof targetVideo.requestPictureInPicture === 'function') {
           await targetVideo.requestPictureInPicture();
+          setOsPipActive(true);
           return;
         }
         if (
@@ -166,16 +207,40 @@ export function CameraStudioCard({
           targetVideo.webkitSupportsPresentationMode('picture-in-picture')
         ) {
           targetVideo.webkitSetPresentationMode('picture-in-picture');
+          setOsPipActive(true);
           return;
         }
       }
     } catch {
-      // Fallback gracefully to in-app floating Mini-PiP
+      // Fall back to in-app floating PiP cleanly
     }
 
-    setMiniPipOpen((prev) => !prev);
-    setPipNotice('Using built-in Floating Mini-PiP window (works on all browsers).');
+    setMiniPipOpen(true);
+    setPipNotice('Browser blocked OS pop-out — opened Floating Mini-PiP instead.');
     setTimeout(() => setPipNotice(''), 3000);
+  }
+
+  function startDrag(e) {
+    const rect = e.currentTarget.parentElement.getBoundingClientRect();
+    dragRef.current = {
+      active: true,
+      offsetX: e.clientX - rect.left,
+      offsetY: e.clientY - rect.top
+    };
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
+  }
+
+  function onDragMove(e) {
+    if (!dragRef.current.active) return;
+    const x = Math.max(8, Math.min(window.innerWidth - 220, e.clientX - dragRef.current.offsetX));
+    const y = Math.max(8, Math.min(window.innerHeight - 150, e.clientY - dragRef.current.offsetY));
+    setPipPos({ x, y });
+  }
+
+  function stopDrag() {
+    dragRef.current.active = false;
   }
 
   const preset = getCameraPreset(qualityId);
@@ -198,7 +263,7 @@ export function CameraStudioCard({
             <button
               type="button"
               onClick={onReconnect}
-              title="Refresh camera link"
+              title="Refresh camera stream"
               className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
@@ -215,7 +280,6 @@ export function CameraStudioCard({
           </div>
         </div>
 
-        {/* 144p to 4K Quality Selector */}
         <div className="flex items-center justify-between gap-2 text-xs">
           <span className="text-slate-600 dark:text-slate-400 font-medium">Quality (144p–4K):</span>
           <select
@@ -231,7 +295,6 @@ export function CameraStudioCard({
           </select>
         </div>
 
-        {/* Video / Relay Preview Frame */}
         <div className="relative rounded-xl overflow-hidden bg-slate-950 aspect-video border border-slate-200 dark:border-slate-800 flex items-center justify-center">
           <video
             ref={videoRef}
@@ -267,12 +330,11 @@ export function CameraStudioCard({
             </div>
           )}
 
-          {/* Hidden helpers for Relay PiP */}
-          <canvas ref={relayPipCanvasRef} className="hidden" />
-          <video ref={relayPipVideoRef} playsInline muted className="hidden" />
+          {/* Rendered non-hidden (1x1 transparent) so Relay OS Picture-in-Picture works across Chrome/Edge */}
+          <canvas ref={relayPipCanvasRef} className="w-px h-px opacity-0 pointer-events-none absolute -z-10" />
+          <video ref={relayPipVideoRef} playsInline muted className="w-px h-px opacity-0 pointer-events-none absolute -z-10" />
         </div>
 
-        {/* Live 144p-4K Stream Information Bar */}
         <div className="rounded-xl bg-slate-100 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 px-3 py-2 text-[11px] space-y-1">
           <div className="flex items-center justify-between text-slate-700 dark:text-slate-300 font-medium">
             <span className="inline-flex items-center gap-1">
@@ -300,41 +362,85 @@ export function CameraStudioCard({
         )}
 
         {isLive && (
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             <button
-              onClick={toggleUniversalPiP}
-              className="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              onClick={() => setMiniPipOpen((v) => !v)}
+              className="py-2.5 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
             >
-              <PictureInPicture2 className="w-4 h-4 text-amber-400" />
-              {miniPipOpen ? 'Close PiP' : 'Float PiP'}
+              <PictureInPicture2 className="w-3.5 h-3.5 text-amber-400" />
+              {miniPipOpen ? 'Hide Float' : 'Float Mini'}
             </button>
+
+            {supportsNativeOsPip && (
+              <button
+                onClick={toggleBrowserOsPip}
+                className="py-2.5 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+              >
+                <ExternalLink className="w-3.5 h-3.5 text-amber-500" />
+                {osPipActive ? 'Exit Pop' : 'Pop-Out'}
+              </button>
+            )}
 
             <button
               onClick={captureSnapshot}
-              className="py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              className={`${supportsNativeOsPip ? '' : 'col-span-2'} py-2.5 px-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer`}
             >
-              <Camera className="w-4 h-4" />
+              <Camera className="w-3.5 h-3.5" />
               Snapshot
-              <Download className="w-3.5 h-3.5 opacity-80" />
+              <Download className="w-3 h-3 opacity-80" />
             </button>
           </div>
         )}
       </div>
 
-      {/* Universal In-App Floating Mini-PiP Window (Works on ALL Browsers & Devices) */}
+      {/* Draggable & Resizable Floating Mini-PiP (Guaranteed across ALL devices & browsers) */}
       {miniPipOpen && isLive && (
-        <div className="fixed bottom-4 right-4 z-50 w-72 rounded-2xl overflow-hidden shadow-2xl border-2 border-amber-500/70 bg-slate-950">
-          <div className="px-3 py-1.5 bg-slate-900/95 flex items-center justify-between text-[11px] text-slate-200">
+        <div
+          style={
+            pipPos.x !== null
+              ? { left: `${pipPos.x}px`, top: `${pipPos.y}px` }
+              : { right: '16px', bottom: '16px' }
+          }
+          className={`fixed z-50 rounded-2xl overflow-hidden shadow-2xl border-2 border-amber-500/80 bg-slate-950 transition-[width] ${
+            miniPipLarge ? 'w-96' : 'w-64'
+          }`}
+        >
+          <div
+            onPointerDown={startDrag}
+            onPointerMove={onDragMove}
+            onPointerUp={stopDrag}
+            onPointerCancel={stopDrag}
+            style={{ touchAction: 'none' }}
+            className="px-3 py-1.5 bg-slate-900/95 flex items-center justify-between text-[11px] text-slate-200 cursor-grab active:cursor-grabbing"
+          >
             <span className="font-semibold flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <Move className="w-3 h-3 text-amber-400" />
               PiP · {actualTier}
             </span>
-            <button
-              onClick={() => setMiniPipOpen(false)}
-              className="p-0.5 rounded hover:bg-slate-800 cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMiniPipLarge((v) => !v);
+                }}
+                className="p-0.5 rounded hover:bg-slate-800 cursor-pointer"
+                title="Resize PiP"
+              >
+                <Maximize2 className="w-3 h-3" />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMiniPipOpen(false);
+                }}
+                className="p-0.5 rounded hover:bg-slate-800 cursor-pointer"
+                title="Close PiP"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
           <div className="aspect-video bg-black">
             {hasVideo ? (

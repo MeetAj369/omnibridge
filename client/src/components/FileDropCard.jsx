@@ -19,6 +19,7 @@ export function FileDropCard({
   receivedFiles = [],
   sentFiles = [],
   errorMsg,
+  directionLabel = 'PC ↔ Phone',
   compact = false
 }) {
   const inputRef = useRef(null);
@@ -35,7 +36,7 @@ export function FileDropCard({
         <div className="flex items-center gap-2">
           <FileUp className="w-4 h-4 text-amber-600 dark:text-amber-400" />
           <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            Send Files (Phone ↔ PC)
+            Send Files ({directionLabel})
           </h3>
         </div>
         <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">

@@ -411,6 +411,11 @@ export function attachOmniHub(io) {
       socket.to(joinedRoom).emit('camera:request_offer', { fromSocketId: socket.id });
     });
 
+    socket.on('control:request_offer', () => {
+      if (!joinedRoom) return;
+      socket.to(joinedRoom).emit('control:request_offer', { fromSocketId: socket.id });
+    });
+
     socket.on('camera:set_quality', (payload = {}) => {
       if (!joinedRoom) return;
       socket.to(joinedRoom).emit('camera:set_quality', {

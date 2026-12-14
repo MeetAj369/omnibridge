@@ -19,7 +19,8 @@ import {
   Sparkles,
   Terminal,
   Volume2,
-  VolumeX
+  VolumeX,
+  Zap
 } from 'lucide-react';
 import { QrPairingCard } from '../components/QrPairingCard';
 import { DeviceTwin3D } from '../components/DeviceTwin3D';
@@ -32,21 +33,22 @@ import { CameraStudioCard } from '../components/CameraStudioCard';
 import { BenchmarksModal } from '../components/BenchmarksModal';
 import { useFileTeleport } from '../hooks/useFileTeleport';
 import { useContinuityCamera } from '../hooks/useContinuityCamera';
+import { useDirectControl } from '../hooks/useDirectControl';
 import { detectDeviceProfile, getOrCreateDeviceId } from '../utils/capabilities';
 import { apiUrl } from '../config/env';
 
 const FRIENDLY_RULE_LABELS = {
   clipboard_os_sync: {
     name: 'Auto-Paste Phone Text to Laptop',
-    description: 'Anything you send from your phone copies automatically onto your computer clipboard.'
+    description: 'Anything you send from your phone copies onto your laptop clipboard.'
   },
   disconnect_auto_lock: {
     name: 'Auto-Lock When Phone Walks Away',
-    description: 'Locks your Windows screen automatically 15 seconds after your phone disconnects.'
+    description: 'Locks your Windows screen 15 seconds after your phone disconnects.'
   },
   low_battery_alert: {
     name: 'Phone Low-Battery Alert',
-    description: 'Alerts this screen when your connected phone drops below 20% battery.'
+    description: 'Shows an alert here when your connected phone drops below 20%.'
   }
 };
 
@@ -58,6 +60,13 @@ const KIND_LABELS = {
   camera: 'Camera',
   alert: 'Alert'
 };
+
+const VIEW_TABS = [
+  { id: 'all', label: 'All Features' },
+  { id: 'media', label: 'Camera & Files' },
+  { id: 'controls', label: 'Mouse & Controls' },
+  { id: 'devices', label: 'Devices & Activity' }
+];
 
 export function DesktopHub({
   socketRef,
@@ -81,6 +90,7 @@ export function DesktopHub({
   const [copiedClip, setCopiedClip] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [benchmarksOpen, setBenchmarksOpen] = useState(false);
+  const [viewFilter, setViewFilter] = useState('all');
 
   const { sendFile, transferState, receivedFiles, sentFiles, errorMsg } = useFileTeleport(
     socketRef,
@@ -96,6 +106,9 @@ export function DesktopHub({
     changeQuality,
     requestReconnect
   } = useContinuityCamera(socketRef, connected, 'receiver');
+
+  // Direct WebRTC UDP <-> localhost:5179 bridge for sub-10ms phone mouse control
+  const { directActive } = useDirectControl(socketRef, connected, 'hub', Boolean(roomCode));
 
   useEffect(() => {
     fetch(apiUrl('/api/network-info'))
@@ -167,6 +180,16 @@ export function DesktopHub({
     (d) => d.role === 'mobile-remote' && d.online
   );
 
+  const showQr = viewFilter === 'all' || viewFilter === 'devices';
+  const showCamera = viewFilter === 'all' || viewFilter === 'media';
+  const showFiles = viewFilter === 'all' || viewFilter === 'media';
+  const showClipboard = viewFilter === 'all' || viewFilter === 'media' || viewFilter === 'controls';
+  const showTwin = viewFilter === 'all' || viewFilter === 'controls';
+  const showControls = viewFilter === 'all' || viewFilter === 'controls';
+  const showDevices = viewFilter === 'all' || viewFilter === 'devices';
+  const showTelemetry = viewFilter === 'all' || viewFilter === 'devices' || viewFilter === 'controls';
+  const showRulesAndLogs = viewFilter === 'all' || viewFilter === 'devices';
+
   return (
     <div className="min-h-screen app-bg text-slate-900 dark:text-slate-100">
       <SetupGuideModal
@@ -190,8 +213,8 @@ export function DesktopHub({
           <div className="flex items-center gap-3">
             <img
               src={theme === 'dark' ? '/brand/logo-dark.png' : '/brand/logo-light.png'}
-              alt="OmniBridge · Connect · Control · Automate"
-              className="h-10 sm:h-11 w-auto object-contain select-none"
+              alt="OmniBridge"
+              className="h-9 sm:h-10 w-auto object-contain select-none"
             />
           </div>
 
@@ -210,6 +233,13 @@ export function DesktopHub({
               )}
               {connected ? 'Connected' : 'Waking Server...'}
             </span>
+
+            {directActive && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border bg-amber-500/15 border-amber-500/35 text-amber-700 dark:text-amber-300 font-semibold">
+                <Zap className="w-3 h-3" />
+                Fast Direct Mouse
+              </span>
+            )}
 
             <span
               className={`hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border ${
@@ -255,7 +285,7 @@ export function DesktopHub({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-4">
           <div className="rounded-2xl bg-amber-500/15 border border-amber-500/35 text-amber-900 dark:text-amber-200 px-4 py-2.5 text-xs font-medium flex items-center gap-2">
             <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-            Waking up the free Render cloud server ({connectingSeconds}s) — first load after 15 mins of sleep usually takes ~25–40 seconds.
+            Waking up the free Render server ({connectingSeconds}s) — first visit after sleep takes ~25–40 seconds.
           </div>
         </div>
       )}
@@ -269,8 +299,8 @@ export function DesktopHub({
         </div>
       )}
 
-      {/* Simple 3-Step Onboarding Strip */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-5">
+      {/* Simple 3-Step Onboarding Strip + Focus Tabs */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-5 space-y-3">
         <div className="glass-panel rounded-2xl p-3.5 grid grid-cols-1 md:grid-cols-3 gap-3">
           <button
             type="button"
@@ -306,7 +336,9 @@ export function DesktopHub({
               </div>
               <div className="text-[11px] text-slate-600 dark:text-slate-400">
                 {phoneOnline
-                  ? 'Phone connected! Try Mouse, Files, or 4K Cam.'
+                  ? directActive
+                    ? 'Phone linked · Fast Direct Local Control active!'
+                    : 'Phone connected! Ready to control.'
                   : 'Point iPhone/Android camera at the QR below'}
               </div>
             </div>
@@ -328,244 +360,288 @@ export function DesktopHub({
             </div>
           </div>
         </div>
+
+        {/* Clean Section Filter Bar */}
+        <div className="flex flex-wrap items-center gap-2">
+          {VIEW_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setViewFilter(tab.id)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
+                viewFilter === tab.id
+                  ? 'bg-amber-500 border-amber-500 text-slate-950 shadow-sm'
+                  : 'bg-white/80 dark:bg-slate-900/70 border-slate-300 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
       </section>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Left Column: QR Pairing + Wireless Phone Camera (144p-4K + PiP) + Connected Devices */}
-        <div className="lg:col-span-4 space-y-5">
-          <QrPairingCard
-            code={roomCode}
-            networkInfo={networkInfo}
-            onRotateCode={() => {
-              sessionStorage.removeItem('omnibridge_room_code');
-              initRoom('');
-            }}
-          />
-          <CameraStudioCard
-            streaming={cameraStreaming}
-            remoteStream={remoteStream}
-            relayFrameUrl={relayFrameUrl}
-            qualityId={qualityId}
-            transport={cameraTransport}
-            streamMeta={streamMeta}
-            onChangeQuality={changeQuality}
-            onReconnect={requestReconnect}
-          />
-          <CapabilityMatrix devices={snapshot.devices} hostAgent={snapshot.hostAgent} />
-        </div>
+        {/* Column 1 */}
+        {(showQr || showCamera || showDevices) && (
+          <div className="lg:col-span-4 space-y-5">
+            {showQr && (
+              <QrPairingCard
+                code={roomCode}
+                networkInfo={networkInfo}
+                onRotateCode={() => {
+                  sessionStorage.removeItem('omnibridge_room_code');
+                  initRoom('');
+                }}
+              />
+            )}
+            {showCamera && (
+              <CameraStudioCard
+                streaming={cameraStreaming}
+                remoteStream={remoteStream}
+                relayFrameUrl={relayFrameUrl}
+                qualityId={qualityId}
+                transport={cameraTransport}
+                streamMeta={streamMeta}
+                onChangeQuality={changeQuality}
+                onReconnect={requestReconnect}
+              />
+            )}
+            {showDevices && (
+              <CapabilityMatrix devices={snapshot.devices} hostAgent={snapshot.hostAgent} />
+            )}
+          </div>
+        )}
 
-        {/* Center Column: 3D Phone Tilt + File Teleport + Shared Clipboard + Quick Controls */}
-        <div className="lg:col-span-4 space-y-5">
-          <DeviceTwin3D gyroPose={gyroPose} />
+        {/* Column 2 */}
+        {(showTwin || showFiles || showClipboard || showControls) && (
+          <div className="lg:col-span-4 space-y-5">
+            {showTwin && <DeviceTwin3D gyroPose={gyroPose} />}
 
-          <FileDropCard
-            onSendFile={sendFile}
-            transferState={transferState}
-            receivedFiles={receivedFiles}
-            sentFiles={sentFiles}
-            errorMsg={errorMsg}
-          />
+            {showFiles && (
+              <FileDropCard
+                onSendFile={sendFile}
+                transferState={transferState}
+                receivedFiles={receivedFiles}
+                sentFiles={sentFiles}
+                errorMsg={errorMsg}
+                directionLabel="PC ↔ Phone"
+              />
+            )}
 
-          <div className="glass-panel rounded-2xl p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Clipboard className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  Shared Clipboard (Phone ↔ PC)
-                </h3>
-              </div>
-              <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">Instant</span>
-            </div>
-
-            {snapshot.clipboard?.text ? (
-              <div className="rounded-xl bg-slate-100 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-3 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-amber-700 dark:text-amber-400 font-semibold">
-                    From {snapshot.clipboard.fromDevice}
+            {showClipboard && (
+              <div className="glass-panel rounded-2xl p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Clipboard className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                      Shared Clipboard (PC ↔ Phone)
+                    </h3>
+                  </div>
+                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    Instant
                   </span>
+                </div>
+
+                {snapshot.clipboard?.text ? (
+                  <div className="rounded-xl bg-slate-100 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-amber-700 dark:text-amber-400 font-semibold">
+                        From {snapshot.clipboard.fromDevice}
+                      </span>
+                      <button
+                        onClick={copyReceivedClipboard}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-300 hover:underline cursor-pointer"
+                      >
+                        {copiedClip ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                        {copiedClip ? 'Copied!' : 'Copy'}
+                      </button>
+                    </div>
+                    <div className="text-xs font-mono text-slate-800 dark:text-slate-200 break-words max-h-24 overflow-y-auto">
+                      {snapshot.clipboard.text}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-xs text-slate-500 dark:text-slate-400 rounded-xl border border-dashed border-slate-300 dark:border-slate-800 p-3 text-center">
+                    Type a link or note below to copy it onto your phone!
+                  </div>
+                )}
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={clipInput}
+                    onChange={(e) => setClipInput(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && sendClipboard()}
+                    placeholder="Type link or note to send to phone..."
+                    className="flex-1 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+                  />
                   <button
-                    onClick={copyReceivedClipboard}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-300 hover:underline cursor-pointer"
+                    onClick={sendClipboard}
+                    className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs inline-flex items-center gap-1 cursor-pointer"
                   >
-                    {copiedClip ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                    {copiedClip ? 'Copied!' : 'Copy'}
+                    <Send className="w-3.5 h-3.5" />
+                    Send
                   </button>
                 </div>
-                <div className="text-xs font-mono text-slate-800 dark:text-slate-200 break-words max-h-24 overflow-y-auto">
-                  {snapshot.clipboard.text}
-                </div>
-              </div>
-            ) : (
-              <div className="text-xs text-slate-500 dark:text-slate-400 rounded-xl border border-dashed border-slate-300 dark:border-slate-800 p-3 text-center">
-                Type a link or note below to copy it onto your phone!
               </div>
             )}
 
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={clipInput}
-                onChange={(e) => setClipInput(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && sendClipboard()}
-                placeholder="Type link or note to send to phone..."
-                className="flex-1 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
-              />
-              <button
-                onClick={sendClipboard}
-                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs inline-flex items-center gap-1 cursor-pointer"
-              >
-                <Send className="w-3.5 h-3.5" />
-                Send
-              </button>
-            </div>
-          </div>
-
-          <div className="glass-panel rounded-2xl p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Volume2 className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                  Quick Laptop Controls
-                </h3>
-              </div>
-              {!hostOnline && (
-                <button
-                  onClick={() => setSetupOpen(true)}
-                  className="text-[11px] font-medium text-amber-600 dark:text-amber-300 hover:underline cursor-pointer"
-                >
-                  Needs Helper
-                </button>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 text-xs font-medium">
-              <button
-                onClick={() => triggerOsAction('slide_prev')}
-                className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5 text-amber-500" />
-                Prev Slide
-              </button>
-              <button
-                onClick={() => triggerOsAction('slide_next')}
-                className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <ArrowRight className="w-3.5 h-3.5 text-amber-500" />
-                Next Slide
-              </button>
-              <button
-                onClick={() => triggerOsAction('vol_down')}
-                className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 cursor-pointer"
-              >
-                Vol -
-              </button>
-              <button
-                onClick={() => triggerOsAction('vol_up')}
-                className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 cursor-pointer"
-              >
-                Vol +
-              </button>
-              <button
-                onClick={() => triggerOsAction('play_pause')}
-                className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Play className="w-3.5 h-3.5 text-emerald-500" />
-                Play / Pause
-              </button>
-              <button
-                onClick={() => triggerOsAction('vol_mute')}
-                className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <VolumeX className="w-3.5 h-3.5 text-amber-500" />
-                Mute Sound
-              </button>
-              <button
-                onClick={() => triggerOsAction('lock')}
-                className="col-span-2 py-2.5 px-3 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/35 text-rose-700 dark:text-rose-300 font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Lock className="w-3.5 h-3.5" />
-                Lock Laptop Screen
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Right Column: Laptop Status + Smart Auto-Actions + Recent Activity */}
-        <div className="lg:col-span-4 space-y-5">
-          <TelemetryPanel
-            hostAgent={snapshot.hostAgent}
-            telemetry={telemetry}
-            rttMs={rttMs}
-            onOpenSetup={() => setSetupOpen(true)}
-          />
-
-          <div className="glass-panel rounded-2xl p-5 space-y-3">
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-amber-500" />
-              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                Smart Auto-Actions
-              </h3>
-            </div>
-
-            <div className="space-y-2.5">
-              {(snapshot.rules || []).map((rule) => {
-                const friendly = FRIENDLY_RULE_LABELS[rule.ruleKey] || rule;
-                return (
-                  <label
-                    key={rule.ruleKey}
-                    className="flex items-start justify-between gap-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 p-3 cursor-pointer"
-                  >
-                    <div>
-                      <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                        {friendly.name}
-                      </div>
-                      <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">
-                        {friendly.description}
-                      </div>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(rule.enabled)}
-                      onChange={(e) => handleRuleToggle(rule.ruleKey, e.target.checked)}
-                      className="mt-1 h-4 w-4 accent-amber-500 cursor-pointer"
-                    />
-                  </label>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="glass-panel rounded-2xl p-5 space-y-3">
-            <div className="flex items-center gap-2">
-              <Terminal className="w-4 h-4 text-amber-500" />
-              <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                Recent Activity
-              </h3>
-            </div>
-            <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
-              {(snapshot.logs || []).length === 0 ? (
-                <p className="text-xs text-slate-500 dark:text-slate-400">No activity yet.</p>
-              ) : (
-                snapshot.logs.map((log, idx) => (
-                  <div
-                    key={log._id || idx}
-                    className="text-[11px] rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800/80 px-3 py-2 flex items-start justify-between gap-2"
-                  >
-                    <span className="text-slate-700 dark:text-slate-300">
-                      <span className="text-amber-600 dark:text-amber-400 font-semibold mr-1.5">
-                        {KIND_LABELS[log.kind] || 'Event'}:
-                      </span>
-                      {log.summary}
-                    </span>
-                    <span className="text-[10px] text-slate-500 shrink-0 font-mono">
-                      {log.createdAt ? new Date(log.createdAt).toLocaleTimeString() : ''}
-                    </span>
+            {showControls && (
+              <div className="glass-panel rounded-2xl p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Volume2 className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                      Quick Laptop Controls
+                    </h3>
                   </div>
-                ))
-              )}
-            </div>
+                  {!hostOnline && (
+                    <button
+                      onClick={() => setSetupOpen(true)}
+                      className="text-[11px] font-medium text-amber-600 dark:text-amber-300 hover:underline cursor-pointer"
+                    >
+                      Needs Helper
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-xs font-medium">
+                  <button
+                    onClick={() => triggerOsAction('slide_prev')}
+                    className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5 text-amber-500" />
+                    Prev Slide
+                  </button>
+                  <button
+                    onClick={() => triggerOsAction('slide_next')}
+                    className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <ArrowRight className="w-3.5 h-3.5 text-amber-500" />
+                    Next Slide
+                  </button>
+                  <button
+                    onClick={() => triggerOsAction('vol_down')}
+                    className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 cursor-pointer"
+                  >
+                    Vol -
+                  </button>
+                  <button
+                    onClick={() => triggerOsAction('vol_up')}
+                    className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 cursor-pointer"
+                  >
+                    Vol +
+                  </button>
+                  <button
+                    onClick={() => triggerOsAction('play_pause')}
+                    className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Play className="w-3.5 h-3.5 text-emerald-500" />
+                    Play / Pause
+                  </button>
+                  <button
+                    onClick={() => triggerOsAction('vol_mute')}
+                    className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <VolumeX className="w-3.5 h-3.5 text-amber-500" />
+                    Mute Sound
+                  </button>
+                  <button
+                    onClick={() => triggerOsAction('lock')}
+                    className="col-span-2 py-2.5 px-3 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/35 text-rose-700 dark:text-rose-300 font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    Lock Laptop Screen
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
-        </div>
+        )}
+
+        {/* Column 3 */}
+        {(showTelemetry || showRulesAndLogs) && (
+          <div className="lg:col-span-4 space-y-5">
+            {showTelemetry && (
+              <TelemetryPanel
+                hostAgent={snapshot.hostAgent}
+                telemetry={telemetry}
+                rttMs={rttMs}
+                onOpenSetup={() => setSetupOpen(true)}
+              />
+            )}
+
+            {showRulesAndLogs && (
+              <>
+                <div className="glass-panel rounded-2xl p-5 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-amber-500" />
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                      Smart Auto-Actions
+                    </h3>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {(snapshot.rules || []).map((rule) => {
+                      const friendly = FRIENDLY_RULE_LABELS[rule.ruleKey] || rule;
+                      return (
+                        <label
+                          key={rule.ruleKey}
+                          className="flex items-start justify-between gap-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 p-3 cursor-pointer"
+                        >
+                          <div>
+                            <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                              {friendly.name}
+                            </div>
+                            <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">
+                              {friendly.description}
+                            </div>
+                          </div>
+                          <input
+                            type="checkbox"
+                            checked={Boolean(rule.enabled)}
+                            onChange={(e) => handleRuleToggle(rule.ruleKey, e.target.checked)}
+                            className="mt-1 h-4 w-4 accent-amber-500 cursor-pointer"
+                          />
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="glass-panel rounded-2xl p-5 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Terminal className="w-4 h-4 text-amber-500" />
+                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                      Recent Activity
+                    </h3>
+                  </div>
+                  <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+                    {(snapshot.logs || []).length === 0 ? (
+                      <p className="text-xs text-slate-500 dark:text-slate-400">No activity yet.</p>
+                    ) : (
+                      snapshot.logs.map((log, idx) => (
+                        <div
+                          key={log._id || idx}
+                          className="text-[11px] rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800/80 px-3 py-2 flex items-start justify-between gap-2"
+                        >
+                          <span className="text-slate-700 dark:text-slate-300">
+                            <span className="text-amber-600 dark:text-amber-400 font-semibold mr-1.5">
+                              {KIND_LABELS[log.kind] || 'Event'}:
+                            </span>
+                            {log.summary}
+                          </span>
+                          <span className="text-[10px] text-slate-500 shrink-0 font-mono">
+                            {log.createdAt ? new Date(log.createdAt).toLocaleTimeString() : ''}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        )}
       </main>
     </div>
   );

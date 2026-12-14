@@ -162,10 +162,10 @@ export function BenchmarksModal({
         <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-3.5 text-[11px] text-slate-700 dark:text-slate-300 space-y-1">
           <div className="font-bold flex items-center gap-1.5 text-amber-800 dark:text-amber-300">
             <ShieldCheck className="w-4 h-4" />
-            Hybrid Architecture &amp; Cross-OS Design
+            How OmniBridge Works
           </div>
           <p className="leading-relaxed">
-            OmniBridge combines WebRTC (144p–4K Camera + P2P File DataChannel + universal PiP), 60Hz Gyroscope filtering, and automatic Socket Relay NAT fallbacks with a native Win32 DPI-aware Desktop Host Agent across Windows, macOS, Android, and iPhone.
+            Your phone and laptop communicate directly over WebRTC peer channels when on the same network (with an automatic encrypted relay fallback on restricted Wi-Fi) and route mouse, keyboard, and screen lock through the local Windows helper.
           </p>
         </div>
       </div>

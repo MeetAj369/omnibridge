@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import os from 'os';
 import { io } from 'socket.io-client';
+import { WebSocketServer } from 'ws';
 import {
   clickMouse,
   collectFastTelemetry,
@@ -16,16 +17,94 @@ import {
 const SERVER_URL = process.env.SERVER_URL || 'http://127.0.0.1:5000';
 const HOST_AGENT_SECRET = process.env.HOST_AGENT_SECRET || 'omnibridge-local-bridge-2026';
 const DEVICE_NAME = process.env.DEVICE_NAME || os.hostname();
+const LOCAL_WS_PORT = Number(process.env.LOCAL_WS_PORT || 5179);
 
 let lastKnownClipboard = '';
 let suppressNextClipboardEcho = false;
 let mouseQueue = Promise.resolve();
 
+function isAllowedOrigin(origin) {
+  if (!origin) return true;
+  return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$|^https:\/\/[a-z0-9-]+\.(onrender\.com|trycloudflare\.com)$/i.test(
+    origin
+  );
+}
+
+function clamp(val, min, max) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+function dispatchMouseMove(dx, dy) {
+  const sx = clamp(dx, -220, 220);
+  const sy = clamp(dy, -220, 220);
+  if (sx === 0 && sy === 0) return;
+  if (process.platform === 'win32') {
+    moveMouseRelative(sx, sy);
+  } else {
+    mouseQueue = mouseQueue.then(() => moveMouseRelative(sx, sy)).catch(() => {});
+  }
+}
+
+function dispatchMouseClick(button) {
+  const safeBtn = ['left', 'right', 'double'].includes(button) ? button : 'left';
+  if (process.platform === 'win32') {
+    clickMouse(safeBtn);
+  } else {
+    mouseQueue = mouseQueue.then(() => clickMouse(safeBtn)).catch(() => {});
+  }
+}
+
+function dispatchMouseScroll(dy) {
+  const sdy = clamp(dy, -120, 120);
+  if (sdy === 0) return;
+  if (process.platform === 'win32') {
+    scrollMouse(sdy);
+  } else {
+    mouseQueue = mouseQueue.then(() => scrollMouse(sdy)).catch(() => {});
+  }
+}
+
+function startLocalDirectBridge() {
+  const wss = new WebSocketServer({ host: '127.0.0.1', port: LOCAL_WS_PORT });
+
+  wss.on('listening', () => {
+    console.log(`[Direct Local Bridge] Listening on ws://127.0.0.1:${LOCAL_WS_PORT}`);
+  });
+
+  wss.on('error', (err) => {
+    console.warn(`[Direct Local Bridge] Port ${LOCAL_WS_PORT} unavailable (${err.message}); falling back to Cloud Socket.`);
+  });
+
+  wss.on('connection', (ws, req) => {
+    const origin = req.headers.origin || '';
+    if (!isAllowedOrigin(origin)) {
+      ws.close(1008, 'Untrusted origin');
+      return;
+    }
+
+    ws.on('message', async (raw) => {
+      try {
+        const msg = JSON.parse(raw.toString());
+        if (msg.t === 'm') dispatchMouseMove(msg.dx, msg.dy);
+        else if (msg.t === 'c') dispatchMouseClick(msg.b);
+        else if (msg.t === 's') dispatchMouseScroll(msg.dy);
+        else if (msg.t === 'a' && typeof msg.action === 'string') {
+          await performOsAction(msg.action);
+        }
+      } catch {
+        // Ignore malformed packet
+      }
+    });
+  });
+}
+
 async function startHostAgent() {
+  startLocalDirectBridge();
   await refreshScreenBounds();
   const initialTelemetry = collectFastTelemetry();
 
-  // Warm battery & initial clipboard asynchronously without delaying Socket connection
   refreshBatteryAsync();
   getOsClipboard().then((c) => {
     lastKnownClipboard = c;
@@ -34,7 +113,7 @@ async function startHostAgent() {
   const socket = io(SERVER_URL, {
     transports: ['websocket', 'polling'],
     reconnection: true,
-    reconnectionDelay: 1500
+    reconnectionDelay: 1200
   });
 
   socket.on('connect', () => {
@@ -62,22 +141,15 @@ async function startHostAgent() {
   });
 
   socket.on('agent:mouse_move', ({ dx, dy }) => {
-    // Queue sequential updates so rapid 60Hz packets never overlap getPosition/setPosition
-    mouseQueue = mouseQueue
-      .then(() => moveMouseRelative(dx, dy))
-      .catch(() => {});
+    dispatchMouseMove(dx, dy);
   });
 
   socket.on('agent:mouse_click', ({ button }) => {
-    mouseQueue = mouseQueue
-      .then(() => clickMouse(button))
-      .catch(() => {});
+    dispatchMouseClick(button);
   });
 
   socket.on('agent:mouse_scroll', ({ dy }) => {
-    mouseQueue = mouseQueue
-      .then(() => scrollMouse(dy))
-      .catch(() => {});
+    dispatchMouseScroll(dy);
   });
 
   socket.on('agent:os_action', async ({ action }) => {
@@ -100,7 +172,6 @@ async function startHostAgent() {
     }
   });
 
-  // Emit sub-millisecond CPU/RAM telemetry every 2.5 seconds; refresh WMI battery every 20s
   setInterval(() => {
     if (!socket.connected) return;
     socket.emit('host:telemetry', collectFastTelemetry());
@@ -111,7 +182,6 @@ async function startHostAgent() {
     refreshBatteryAsync();
   }, 20000);
 
-  // Watch local OS clipboard every 1.2 seconds for seamless laptop -> phone push
   setInterval(async () => {
     if (!socket.connected) return;
     try {

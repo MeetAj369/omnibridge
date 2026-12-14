@@ -11,6 +11,7 @@
     "@nut-tree-fork/nut-js": "^4.2.6",
     "dotenv": "^16.4.7",
     "socket.io-client": "^4.8.1",
-    "systeminformation": "^5.23.14"
+    "systeminformation": "^5.23.14",
+    "ws": "^8.23.2"
   }
 }
