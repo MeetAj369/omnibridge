@@ -26,14 +26,14 @@ export function QrPairingCard({ code, networkInfo, onRotateCode }) {
     <div className="glass-panel rounded-2xl p-5 space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <QrCode className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+          <QrCode className="w-4 h-4 text-amber-600 dark:text-amber-400" />
           <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
             Connect Your Phone
           </h3>
         </div>
         <button
           onClick={onRotateCode}
-          className="inline-flex items-center gap-1 text-xs font-medium text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/15 bg-cyan-500/10 border border-cyan-500/30 px-2.5 py-1 rounded-lg cursor-pointer"
+          className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/15 bg-amber-500/10 border border-amber-500/30 px-2.5 py-1 rounded-lg cursor-pointer"
         >
           <RefreshCw className="w-3 h-3" />
           New Code
@@ -46,7 +46,17 @@ export function QrPairingCard({ code, networkInfo, onRotateCode }) {
 
       <div className="flex flex-col sm:flex-row items-center gap-4">
         <div className="p-3 rounded-2xl bg-white border border-slate-200 shadow-md shrink-0">
-          <QRCodeSVG value={pairUrl} size={136} level="M" />
+          <QRCodeSVG
+            value={pairUrl}
+            size={140}
+            level="H"
+            imageSettings={{
+              src: '/brand/app-icon.png',
+              height: 30,
+              width: 30,
+              excavate: true
+            }}
+          />
         </div>
 
         <div className="flex-1 space-y-3 w-full">
@@ -54,7 +64,7 @@ export function QrPairingCard({ code, networkInfo, onRotateCode }) {
             <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
               6-Digit Pairing Code
             </div>
-            <div className="text-2xl font-mono font-bold tracking-[0.22em] text-cyan-700 dark:text-cyan-300">
+            <div className="text-2xl font-mono font-bold tracking-[0.22em] text-amber-600 dark:text-amber-400">
               {code || '------'}
             </div>
           </div>
@@ -64,7 +74,7 @@ export function QrPairingCard({ code, networkInfo, onRotateCode }) {
               <span>Direct Phone Link</span>
               <button
                 onClick={copyLink}
-                className="inline-flex items-center gap-1 font-medium text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 font-semibold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
               >
                 {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                 {copied ? 'Copied!' : 'Copy Link'}
@@ -90,14 +100,14 @@ export function QrPairingCard({ code, networkInfo, onRotateCode }) {
         {showAdvanced && (
           <div className="mt-2.5 space-y-1.5">
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Only needed if running locally on Wi-Fi without Render and you want iPhone/Android motion tilt unlocked via a tunnel.
+              Only needed when testing locally over Wi-Fi without Render.
             </p>
             <input
               type="url"
               value={tunnelUrl}
               onChange={(e) => setTunnelUrl(e.target.value)}
               placeholder="e.g. https://your-tunnel.trycloudflare.com"
-              className="w-full rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-slate-300 dark:border-slate-700/80 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-cyan-500"
+              className="w-full rounded-xl bg-slate-50 dark:bg-slate-900/90 border border-slate-300 dark:border-slate-700/80 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
             />
           </div>
         )}

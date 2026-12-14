@@ -1,25 +1,71 @@
 import { useEffect, useRef, useState } from 'react';
+import { classifyActualResolution, getCameraPreset } from '../utils/cameraPresets';
 
 const ICE_CONFIG = {
-  iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' }
+  ]
 };
 
 /**
- * Manages WebRTC video streaming for Wireless Continuity Camera.
- * Works cleanly across Android Chrome and iOS Safari (over HTTPS).
+ * Continuity Camera hook supporting:
+ * - 144p to 4K UHD resolution presets
+ * - Live remote quality switching
+ * - Automatic WebRTC P2P -> Socket JPEG Frame Relay fallback across strict NATs
+ * - Late-joiner offer recovery
  */
 export function useContinuityCamera(socketRef, connected, role = 'receiver') {
   const [streaming, setStreaming] = useState(false);
   const [facingMode, setFacingMode] = useState('environment');
+  const [qualityId, setQualityId] = useState('720p');
+  const [transport, setTransport] = useState('webrtc-p2p');
   const [cameraError, setCameraError] = useState('');
   const [remoteStream, setRemoteStream] = useState(null);
   const [localStream, setLocalStream] = useState(null);
+  const [relayFrameUrl, setRelayFrameUrl] = useState('');
+  const [streamMeta, setStreamMeta] = useState({
+    width: 0,
+    height: 0,
+    fps: 0,
+    tier: '--',
+    bitrateLabel: '--'
+  });
 
   const pcRef = useRef(null);
   const localStreamRef = useRef(null);
   const pendingIceRef = useRef([]);
+  const relayTimerRef = useRef(null);
+  const fallbackTimerRef = useRef(null);
+  const qualityRef = useRef(qualityId);
+  const streamingRef = useRef(false);
+  const facingRef = useRef(facingMode);
+
+  useEffect(() => {
+    qualityRef.current = qualityId;
+  }, [qualityId]);
+
+  useEffect(() => {
+    streamingRef.current = streaming;
+  }, [streaming]);
+
+  useEffect(() => {
+    facingRef.current = facingMode;
+  }, [facingMode]);
+
+  function stopRelaySender() {
+    if (relayTimerRef.current) {
+      clearInterval(relayTimerRef.current);
+      relayTimerRef.current = null;
+    }
+  }
 
   function cleanupPeer() {
+    if (fallbackTimerRef.current) {
+      clearTimeout(fallbackTimerRef.current);
+      fallbackTimerRef.current = null;
+    }
     if (pcRef.current) {
       pcRef.current.close();
       pcRef.current = null;
@@ -27,15 +73,151 @@ export function useContinuityCamera(socketRef, connected, role = 'receiver') {
     pendingIceRef.current = [];
   }
 
+  function startRelaySender(stream, presetId) {
+    stopRelaySender();
+    const socket = socketRef.current;
+    if (!socket || !stream) return;
+
+    setTransport('relay');
+    const preset = getCameraPreset(presetId);
+    const hiddenVideo = document.createElement('video');
+    hiddenVideo.muted = true;
+    hiddenVideo.playsInline = true;
+    hiddenVideo.srcObject = stream;
+    hiddenVideo.play().catch(() => {});
+
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const targetFps = Math.min(12, preset.fps || 12);
+
+    socket.emit('camera:status', {
+      active: true,
+      quality: preset.id,
+      transport: 'relay'
+    });
+
+    relayTimerRef.current = setInterval(() => {
+      if (!socket.connected || !hiddenVideo.videoWidth) return;
+      const vw = hiddenVideo.videoWidth;
+      const vh = hiddenVideo.videoHeight;
+      const scale = Math.min(1, preset.relayWidth / vw);
+      const cw = Math.max(160, Math.round(vw * scale));
+      const ch = Math.max(90, Math.round(vh * scale));
+      canvas.width = cw;
+      canvas.height = ch;
+      ctx.drawImage(hiddenVideo, 0, 0, cw, ch);
+
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.62);
+      socket.emit('camera:relay_frame', {
+        dataUrl,
+        width: vw,
+        height: vh,
+        fps: targetFps,
+        quality: preset.id,
+        ts: Date.now()
+      });
+      setStreamMeta({
+        width: vw,
+        height: vh,
+        fps: targetFps,
+        tier: classifyActualResolution(vw, vh),
+        bitrateLabel: preset.bitrateLabel
+      });
+    }, Math.round(1000 / targetFps));
+  }
+
+  async function sendCameraOffer(stream, targetSocketId = null) {
+    const socket = socketRef.current;
+    if (!socket || !socket.connected || !stream) return;
+    cleanupPeer();
+    stopRelaySender();
+    setTransport('webrtc-p2p');
+
+    const preset = getCameraPreset(qualityRef.current);
+    const pc = new RTCPeerConnection(ICE_CONFIG);
+    pcRef.current = pc;
+
+    stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+
+    pc.onicecandidate = (ev) => {
+      if (ev.candidate) {
+        socket.emit('webrtc:signal', {
+          channel: 'camera',
+          type: 'ice',
+          targetSocketId,
+          candidate: ev.candidate
+        });
+      }
+    };
+
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'connected') {
+        if (fallbackTimerRef.current) {
+          clearTimeout(fallbackTimerRef.current);
+          fallbackTimerRef.current = null;
+        }
+        setTransport('webrtc-p2p');
+      } else if (['failed', 'disconnected'].includes(pc.connectionState)) {
+        if (streamingRef.current && localStreamRef.current) {
+          startRelaySender(localStreamRef.current, qualityRef.current);
+        }
+      }
+    };
+
+    // If WebRTC P2P cannot connect across NAT within 4.5s, fall back to Relay Frames automatically
+    fallbackTimerRef.current = setTimeout(() => {
+      if (
+        streamingRef.current &&
+        localStreamRef.current &&
+        pcRef.current &&
+        pcRef.current.connectionState !== 'connected'
+      ) {
+        startRelaySender(localStreamRef.current, qualityRef.current);
+      }
+    }, 4500);
+
+    const track = stream.getVideoTracks()[0];
+    const settings = track?.getSettings?.() || {};
+    const actualW = settings.width || preset.width;
+    const actualH = settings.height || preset.height;
+    const actualFps = Math.round(settings.frameRate || preset.fps);
+    const meta = {
+      width: actualW,
+      height: actualH,
+      fps: actualFps,
+      tier: classifyActualResolution(actualW, actualH),
+      bitrateLabel: preset.bitrateLabel,
+      quality: preset.id
+    };
+    setStreamMeta(meta);
+
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    socket.emit('camera:status', { active: true, quality: preset.id, transport: 'webrtc-p2p' });
+    socket.emit('camera:meta', meta);
+    socket.emit('webrtc:signal', {
+      channel: 'camera',
+      type: 'offer',
+      targetSocketId,
+      sdp: offer
+    });
+  }
+
   useEffect(() => {
     const socket = socketRef.current;
     if (!socket || !connected) return;
+
+    if (role === 'receiver') {
+      socket.emit('camera:request_offer');
+    }
 
     async function handleSignal(pkt) {
       if (pkt.channel !== 'camera') return;
 
       if (pkt.type === 'offer' && role === 'receiver') {
         cleanupPeer();
+        setRelayFrameUrl('');
+        setTransport('webrtc-p2p');
         const pc = new RTCPeerConnection(ICE_CONFIG);
         pcRef.current = pc;
 
@@ -55,12 +237,14 @@ export function useContinuityCamera(socketRef, connected, role = 'receiver') {
           if (stream) {
             setRemoteStream(stream);
             setStreaming(true);
+            setRelayFrameUrl('');
           }
         };
 
         pc.onconnectionstatechange = () => {
-          if (['disconnected', 'failed', 'closed'].includes(pc.connectionState)) {
-            setStreaming(false);
+          if (pc.connectionState === 'connected') {
+            setTransport('webrtc-p2p');
+          } else if (['failed', 'closed'].includes(pc.connectionState)) {
             setRemoteStream(null);
           }
         };
@@ -91,23 +275,75 @@ export function useContinuityCamera(socketRef, connected, role = 'receiver') {
     }
 
     function onCameraStatus(status) {
-      if (role === 'receiver' && !status.active) {
+      if (role !== 'receiver') return;
+      if (!status.active) {
         cleanupPeer();
         setStreaming(false);
         setRemoteStream(null);
+        setRelayFrameUrl('');
+        setStreamMeta({ width: 0, height: 0, fps: 0, tier: '--', bitrateLabel: '--' });
+      } else {
+        if (status.quality) setQualityId(status.quality);
+        if (status.transport) setTransport(status.transport);
+      }
+    }
+
+    function onCameraMeta(meta) {
+      if (role === 'receiver' && meta) {
+        if (meta.quality) setQualityId(meta.quality);
+        setStreamMeta(meta);
+      }
+    }
+
+    function onRelayFrame(frame) {
+      if (role !== 'receiver' || !frame?.dataUrl) return;
+      setStreaming(true);
+      setTransport('relay');
+      setRelayFrameUrl(frame.dataUrl);
+      if (frame.quality) setQualityId(frame.quality);
+      const preset = getCameraPreset(frame.quality || qualityRef.current);
+      setStreamMeta({
+        width: frame.width || preset.width,
+        height: frame.height || preset.height,
+        fps: frame.fps || 12,
+        tier: classifyActualResolution(frame.width, frame.height),
+        bitrateLabel: preset.bitrateLabel
+      });
+    }
+
+    function onRequestOffer(req) {
+      if (role === 'sender' && streamingRef.current && localStreamRef.current) {
+        sendCameraOffer(localStreamRef.current, req?.fromSocketId || null);
+      }
+    }
+
+    function onRemoteSetQuality(payload) {
+      if (role === 'sender' && payload?.quality) {
+        setQualityId(payload.quality);
+        if (streamingRef.current) {
+          startCamera(facingRef.current, payload.quality);
+        }
       }
     }
 
     socket.on('webrtc:signal', handleSignal);
     socket.on('camera:status', onCameraStatus);
+    socket.on('camera:meta', onCameraMeta);
+    socket.on('camera:relay_frame', onRelayFrame);
+    socket.on('camera:request_offer', onRequestOffer);
+    socket.on('camera:set_quality', onRemoteSetQuality);
 
     return () => {
       socket.off('webrtc:signal', handleSignal);
       socket.off('camera:status', onCameraStatus);
+      socket.off('camera:meta', onCameraMeta);
+      socket.off('camera:relay_frame', onRelayFrame);
+      socket.off('camera:request_offer', onRequestOffer);
+      socket.off('camera:set_quality', onRemoteSetQuality);
     };
   }, [connected, role, socketRef]);
 
-  async function startCamera(nextFacing = facingMode) {
+  async function startCamera(nextFacing = facingRef.current, nextQuality = qualityRef.current) {
     const socket = socketRef.current;
     if (!socket || !socket.connected) return;
     setCameraError('');
@@ -117,45 +353,32 @@ export function useContinuityCamera(socketRef, connected, role = 'receiver') {
       return;
     }
 
+    const preset = getCameraPreset(nextQuality);
+
     try {
+      stopRelaySender();
       if (localStreamRef.current) {
         localStreamRef.current.getTracks().forEach((t) => t.stop());
       }
       cleanupPeer();
 
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: nextFacing, width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: {
+          facingMode: nextFacing,
+          width: { ideal: preset.width },
+          height: { ideal: preset.height },
+          frameRate: { ideal: preset.fps }
+        },
         audio: false
       });
 
       localStreamRef.current = stream;
       setLocalStream(stream);
       setFacingMode(nextFacing);
+      setQualityId(preset.id);
       setStreaming(true);
 
-      const pc = new RTCPeerConnection(ICE_CONFIG);
-      pcRef.current = pc;
-
-      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
-
-      pc.onicecandidate = (ev) => {
-        if (ev.candidate) {
-          socket.emit('webrtc:signal', {
-            channel: 'camera',
-            type: 'ice',
-            candidate: ev.candidate
-          });
-        }
-      };
-
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      socket.emit('camera:status', { active: true });
-      socket.emit('webrtc:signal', {
-        channel: 'camera',
-        type: 'offer',
-        sdp: offer
-      });
+      await sendCameraOffer(stream, null);
     } catch (err) {
       setCameraError(err.message || 'Could not open phone camera.');
       setStreaming(false);
@@ -163,6 +386,7 @@ export function useContinuityCamera(socketRef, connected, role = 'receiver') {
   }
 
   function stopCamera() {
+    stopRelaySender();
     if (localStreamRef.current) {
       localStreamRef.current.getTracks().forEach((t) => t.stop());
       localStreamRef.current = null;
@@ -174,18 +398,47 @@ export function useContinuityCamera(socketRef, connected, role = 'receiver') {
   }
 
   function flipCamera() {
-    const next = facingMode === 'environment' ? 'user' : 'environment';
-    startCamera(next);
+    const next = facingRef.current === 'environment' ? 'user' : 'environment';
+    startCamera(next, qualityRef.current);
+  }
+
+  function changeQuality(newQualityId) {
+    setQualityId(newQualityId);
+    if (role === 'sender' && streamingRef.current) {
+      startCamera(facingRef.current, newQualityId);
+    } else if (role === 'receiver') {
+      socketRef.current?.emit('camera:set_quality', { quality: newQualityId });
+    }
+  }
+
+  function requestReconnect() {
+    if (role === 'receiver') {
+      socketRef.current?.emit('camera:request_offer');
+    }
+  }
+
+  function forceRelayMode() {
+    if (role === 'sender' && localStreamRef.current) {
+      cleanupPeer();
+      startRelaySender(localStreamRef.current, qualityRef.current);
+    }
   }
 
   return {
     streaming,
     facingMode,
+    qualityId,
+    transport,
+    streamMeta,
     cameraError,
     localStream,
     remoteStream,
+    relayFrameUrl,
     startCamera,
     stopCamera,
-    flipCamera
+    flipCamera,
+    changeQuality,
+    requestReconnect,
+    forceRelayMode
   };
 }

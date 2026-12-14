@@ -8,11 +8,15 @@ import {
   Compass,
   Copy,
   FileUp,
+  Info,
+  Loader2,
   Lock,
   Monitor,
   MousePointer2,
+  PictureInPicture2,
   Play,
   Presentation,
+  Radio,
   RefreshCw,
   RotateCcw,
   Send,
@@ -21,7 +25,8 @@ import {
   VideoOff,
   Volume2,
   VolumeX,
-  Wifi
+  Wifi,
+  X
 } from 'lucide-react';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { FileDropCard } from '../components/FileDropCard';
@@ -29,11 +34,13 @@ import { useFileTeleport } from '../hooks/useFileTeleport';
 import { useContinuityCamera } from '../hooks/useContinuityCamera';
 import { detectDeviceProfile, getOrCreateDeviceId } from '../utils/capabilities';
 import { GyroCursorFilter } from '../utils/gyroMath';
+import { CAMERA_QUALITY_PRESETS, getCameraPreset } from '../utils/cameraPresets';
 
 export function MobileRemote({
   initialCode,
   socketRef,
   connected,
+  connectingSeconds,
   rttMs,
   snapshot,
   theme,
@@ -45,8 +52,8 @@ export function MobileRemote({
   const [joinedCode, setJoinedCode] = useState('');
   const [joinError, setJoinError] = useState('');
   const [activeTab, setActiveTab] = useState('control');
-  const [sensitivity, setSensitivity] = useState(2.2);
-  const [gyroSensitivity, setGyroSensitivity] = useState(19);
+  const [sensitivity, setSensitivity] = useState(2.4);
+  const [gyroSensitivity, setGyroSensitivity] = useState(20);
   const [gyroReady, setGyroReady] = useState(
     () => profile.capabilities.gyroAirMouse && !profile.capabilities.gyroNeedsPermissionTap
   );
@@ -54,6 +61,7 @@ export function MobileRemote({
   const [clipDraft, setClipDraft] = useState('');
   const [copiedClip, setCopiedClip] = useState(false);
   const [actionFeedback, setActionFeedback] = useState('');
+  const [miniPipOpen, setMiniPipOpen] = useState(false);
 
   const { sendFile, transferState, receivedFiles, sentFiles, errorMsg } = useFileTeleport(
     socketRef,
@@ -62,25 +70,65 @@ export function MobileRemote({
   const {
     streaming: camStreaming,
     facingMode,
+    qualityId,
+    transport: camTransport,
+    streamMeta,
     cameraError,
     localStream,
     startCamera,
     stopCamera,
-    flipCamera
+    flipCamera,
+    changeQuality,
+    forceRelayMode
   } = useContinuityCamera(socketRef, connected, 'sender');
 
-  const touchStateRef = useRef({ lastX: 0, lastY: 0, startX: 0, startY: 0, startTime: 0, moved: false });
-  const scrollStateRef = useRef({ lastY: 0 });
-  const gyroFilterRef = useRef(new GyroCursorFilter({ sensitivity: 19 }));
+  const touchStateRef = useRef({
+    active: false,
+    lastX: 0,
+    lastY: 0,
+    startX: 0,
+    startY: 0,
+    startTime: 0,
+    moved: false
+  });
+  const scrollStateRef = useRef({ active: false, lastY: 0 });
+  const gyroFilterRef = useRef(new GyroCursorFilter({ sensitivity: 20 }));
   const clutchRef = useRef(false);
   const localVideoRef = useRef(null);
+  const miniPipVideoRef = useRef(null);
+  const mouseBatchRef = useRef({ dx: 0, dy: 0 });
+
+  // Batch & flush mouse/gyro deltas every 25ms so cloud WebSocket never drops or lags
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const socket = socketRef.current;
+      const { dx, dy } = mouseBatchRef.current;
+      if (!socket || !socket.connected || (dx === 0 && dy === 0)) return;
+      mouseBatchRef.current.dx = 0;
+      mouseBatchRef.current.dy = 0;
+      socket.emit('spatial:mouse_move', {
+        dx: Math.max(-220, Math.min(220, Math.round(dx))),
+        dy: Math.max(-220, Math.min(220, Math.round(dy)))
+      });
+    }, 25);
+    return () => clearInterval(timer);
+  }, [socketRef]);
+
+  function queueMouseDelta(dx, dy) {
+    mouseBatchRef.current.dx += dx;
+    mouseBatchRef.current.dy += dy;
+  }
 
   useEffect(() => {
     if (localVideoRef.current) {
       localVideoRef.current.srcObject = localStream || null;
       if (localStream) localVideoRef.current.play().catch(() => {});
     }
-  }, [localStream, activeTab]);
+    if (miniPipVideoRef.current) {
+      miniPipVideoRef.current.srcObject = localStream || null;
+      if (localStream) miniPipVideoRef.current.play().catch(() => {});
+    }
+  }, [localStream, activeTab, miniPipOpen]);
 
   useEffect(() => {
     gyroFilterRef.current.setSensitivity(gyroSensitivity);
@@ -93,7 +141,6 @@ export function MobileRemote({
     }
   }, [clutchActive]);
 
-  // Periodically emit battery & connection telemetry from mobile phone when supported
   useEffect(() => {
     if (!joinedCode || !connected) return;
 
@@ -148,7 +195,6 @@ export function MobileRemote({
     );
   }
 
-  // Re-join room automatically on initial connect AND after iOS/Android sleep/wake socket reconnects
   useEffect(() => {
     const activeCode = joinedCode || initialCode;
     if (connected && activeCode) {
@@ -158,6 +204,7 @@ export function MobileRemote({
 
   useEffect(() => {
     if (!gyroReady || !joinedCode) return;
+    let lastPoseSent = 0;
 
     function onOrientation(ev) {
       const socket = socketRef.current;
@@ -166,17 +213,21 @@ export function MobileRemote({
       const beta = ev.beta ?? 0;
       const gamma = ev.gamma ?? 0;
 
-      socket.emit('spatial:gyro_pose', {
-        alpha,
-        beta,
-        gamma,
-        clutchActive: clutchRef.current
-      });
+      const now = performance.now();
+      if (now - lastPoseSent >= 45) {
+        lastPoseSent = now;
+        socket.emit('spatial:gyro_pose', {
+          alpha,
+          beta,
+          gamma,
+          clutchActive: clutchRef.current
+        });
+      }
 
       if (clutchRef.current) {
         const { dx, dy } = gyroFilterRef.current.process(alpha, beta);
         if (dx !== 0 || dy !== 0) {
-          socket.emit('spatial:mouse_move', { dx, dy });
+          queueMouseDelta(dx, dy);
         }
       }
     }
@@ -205,7 +256,7 @@ export function MobileRemote({
 
   function flashMessage(msg) {
     setActionFeedback(msg);
-    setTimeout(() => setActionFeedback(''), 2000);
+    setTimeout(() => setActionFeedback(''), 2200);
   }
 
   function sendOsAction(action, label) {
@@ -215,9 +266,40 @@ export function MobileRemote({
     });
   }
 
+  async function toggleMobilePiP() {
+    const video = localVideoRef.current;
+    try {
+      if (document.pictureInPictureElement) {
+        await document.exitPictureInPicture();
+        return;
+      }
+      if (video) {
+        if (document.pictureInPictureEnabled && typeof video.requestPictureInPicture === 'function') {
+          await video.requestPictureInPicture();
+          return;
+        }
+        if (
+          typeof video.webkitSupportsPresentationMode === 'function' &&
+          video.webkitSupportsPresentationMode('picture-in-picture')
+        ) {
+          video.webkitSetPresentationMode('picture-in-picture');
+          return;
+        }
+      }
+    } catch {
+      // Fallback gracefully to in-app floating Mini-PiP
+    }
+    setMiniPipOpen((prev) => !prev);
+  }
+
   function onPadPointerDown(e) {
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore capture failure on unsupported touch environments
+    }
     touchStateRef.current = {
+      active: true,
       lastX: e.clientX,
       lastY: e.clientY,
       startX: e.clientX,
@@ -228,8 +310,10 @@ export function MobileRemote({
   }
 
   function onPadPointerMove(e) {
-    if (!e.buttons && e.pointerType === 'mouse') return;
     const st = touchStateRef.current;
+    if (!st.active) return;
+    if (!e.buttons && e.pointerType === 'mouse') return;
+
     const rawDx = e.clientX - st.lastX;
     const rawDy = e.clientY - st.lastY;
     st.lastX = e.clientX;
@@ -239,27 +323,30 @@ export function MobileRemote({
       st.moved = true;
     }
 
-    const dx = Math.round(rawDx * sensitivity);
-    const dy = Math.round(rawDy * sensitivity);
-    if (dx !== 0 || dy !== 0) {
-      socketRef.current?.emit('spatial:mouse_move', { dx, dy });
-    }
+    queueMouseDelta(rawDx * sensitivity, rawDy * sensitivity);
   }
 
   function onPadPointerUp() {
     const st = touchStateRef.current;
+    if (!st.active) return;
+    st.active = false;
     const elapsed = performance.now() - st.startTime;
-    if (!st.moved && elapsed < 220) {
+    if (!st.moved && elapsed < 240) {
       socketRef.current?.emit('spatial:mouse_click', { button: 'left' });
     }
   }
 
   function onScrollDown(e) {
-    e.currentTarget.setPointerCapture(e.pointerId);
-    scrollStateRef.current.lastY = e.clientY;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore
+    }
+    scrollStateRef.current = { active: true, lastY: e.clientY };
   }
 
   function onScrollMove(e) {
+    if (!scrollStateRef.current.active) return;
     const dy = (e.clientY - scrollStateRef.current.lastY) * -2.2;
     scrollStateRef.current.lastY = e.clientY;
     const step = Math.round(dy);
@@ -268,14 +355,20 @@ export function MobileRemote({
     }
   }
 
+  function onScrollUp() {
+    scrollStateRef.current.active = false;
+  }
+
   if (!joinedCode) {
     return (
       <div className="min-h-screen app-bg flex items-center justify-center p-5 text-slate-900 dark:text-slate-100">
         <div className="glass-panel rounded-3xl p-6 w-full max-w-sm space-y-5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-cyan-700 dark:text-cyan-400">
-              OmniBridge Remote
-            </span>
+            <img
+              src={theme === 'dark' ? '/brand/logo-dark.png' : '/brand/logo-light.png'}
+              alt="OmniBridge"
+              className="h-8 w-auto object-contain"
+            />
             <ThemeToggle theme={theme} onToggle={onToggleTheme} compact />
           </div>
 
@@ -286,6 +379,13 @@ export function MobileRemote({
             </p>
           </div>
 
+          {!connected && connectingSeconds >= 2 && (
+            <div className="rounded-xl bg-amber-500/15 border border-amber-500/35 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200 flex items-center gap-2">
+              <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+              Waking cloud server ({connectingSeconds}s)...
+            </div>
+          )}
+
           <div className="space-y-2">
             <input
               type="text"
@@ -293,7 +393,7 @@ export function MobileRemote({
               value={codeInput}
               onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
               placeholder="e.g. A1B2C3"
-              className="w-full text-center font-mono text-2xl tracking-[0.25em] rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 py-3 text-cyan-700 dark:text-cyan-300 focus:outline-none focus:border-cyan-500"
+              className="w-full text-center font-mono text-2xl tracking-[0.25em] rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 py-3 text-amber-600 dark:text-amber-400 focus:outline-none focus:border-amber-500"
             />
             {joinError && <p className="text-xs text-rose-600 dark:text-rose-400 text-center">{joinError}</p>}
           </div>
@@ -301,7 +401,7 @@ export function MobileRemote({
           <button
             onClick={() => joinRoom(codeInput)}
             disabled={!connected || codeInput.trim().length < 6}
-            className="w-full py-3 rounded-2xl bg-cyan-600 hover:bg-cyan-500 dark:bg-cyan-500 dark:hover:bg-cyan-400 disabled:opacity-40 text-white dark:text-slate-950 font-bold text-sm cursor-pointer"
+            className="w-full py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-bold text-sm cursor-pointer"
           >
             {connected ? 'Connect Phone Remote' : 'Connecting...'}
           </button>
@@ -318,24 +418,32 @@ export function MobileRemote({
   }
 
   const hostOnline = snapshot.hostAgent?.connected;
+  const activePreset = getCameraPreset(qualityId);
 
   return (
     <div className="min-h-screen app-bg text-slate-900 dark:text-slate-100 flex flex-col select-none">
       {/* Top Remote Bar (safe-area padded for iPhone notch / Dynamic Island) */}
-      <header className="px-4 pb-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] border-b border-slate-200 dark:border-slate-800/90 bg-white/90 dark:bg-slate-900/90 backdrop-blur flex items-center justify-between gap-2">
-        <div>
-          <div className="text-xs font-bold flex items-center gap-2">
-            OmniBridge
-            <span className="font-mono text-[11px] text-cyan-700 dark:text-cyan-300 bg-cyan-500/15 px-2 py-0.5 rounded">
-              {joinedCode}
-            </span>
-          </div>
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">
-            {hostOnline ? `Controlling: ${snapshot.hostAgent.name}` : 'Helper not started on laptop yet'}
+      <header className="px-4 pb-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] border-b border-slate-200 dark:border-slate-800/90 bg-white/90 dark:bg-[#0b0e14]/92 backdrop-blur flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <img
+            src={theme === 'dark' ? '/brand/emblem-dark.png' : '/brand/emblem-light.png'}
+            alt="OmniBridge"
+            className="w-7 h-7 object-contain shrink-0"
+          />
+          <div className="min-w-0">
+            <div className="text-xs font-bold flex items-center gap-1.5">
+              <span>OmniBridge</span>
+              <span className="font-mono text-[11px] text-amber-700 dark:text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded">
+                {joinedCode}
+              </span>
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              {hostOnline ? `Controlling: ${snapshot.hostAgent.name}` : 'Helper not started on laptop yet'}
+            </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0">
           <span className="text-[11px] font-mono text-emerald-700 dark:text-emerald-300 inline-flex items-center gap-1 bg-emerald-500/10 px-2 py-0.5 rounded-full">
             <Wifi className="w-3 h-3" />
             {rttMs != null ? `${rttMs}ms` : '--'}
@@ -359,12 +467,12 @@ export function MobileRemote({
 
       {hostOnline && snapshot.hostAgent?.telemetry?.interactiveDesktop === false && (
         <div className="bg-rose-500/20 border-b border-rose-500/40 text-rose-800 dark:text-rose-200 text-[11px] text-center py-1.5 px-3">
-          Helper is running in a restricted background session — close it and double-click <strong>Start-Laptop-Helper.cmd</strong> on your desktop!
+          Helper is in a restricted session — double-click <strong>Start-Laptop-Helper.cmd</strong> on your desktop!
         </div>
       )}
 
       {actionFeedback && (
-        <div className="bg-cyan-500/20 border-b border-cyan-500/30 text-cyan-800 dark:text-cyan-200 text-xs text-center py-1.5 font-medium">
+        <div className="bg-amber-500/20 border-b border-amber-500/35 text-amber-900 dark:text-amber-200 text-xs text-center py-1.5 font-medium">
           {actionFeedback}
         </div>
       )}
@@ -378,10 +486,11 @@ export function MobileRemote({
                 onPointerDown={onPadPointerDown}
                 onPointerMove={onPadPointerMove}
                 onPointerUp={onPadPointerUp}
+                onPointerCancel={onPadPointerUp}
                 style={{ touchAction: 'none' }}
-                className="flex-1 rounded-2xl glass-panel border-2 border-cyan-500/30 flex flex-col items-center justify-center p-4 active:border-cyan-500"
+                className="flex-1 rounded-2xl glass-panel border-2 border-amber-500/30 flex flex-col items-center justify-center p-4 active:border-amber-500"
               >
-                <MousePointer2 className="w-8 h-8 text-cyan-600 dark:text-cyan-400/80 mb-2" />
+                <MousePointer2 className="w-8 h-8 text-amber-600 dark:text-amber-400 mb-2" />
                 <div className="text-sm font-bold">Touchpad</div>
                 <div className="text-xs text-slate-600 dark:text-slate-400 text-center mt-1">
                   Slide finger to move cursor · Tap once to click
@@ -391,6 +500,8 @@ export function MobileRemote({
               <div
                 onPointerDown={onScrollDown}
                 onPointerMove={onScrollMove}
+                onPointerUp={onScrollUp}
+                onPointerCancel={onScrollUp}
                 style={{ touchAction: 'none' }}
                 className="w-12 rounded-2xl bg-white/90 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 flex flex-col items-center justify-center text-[10px] font-semibold text-slate-500 dark:text-slate-400 tracking-wider"
               >
@@ -403,19 +514,19 @@ export function MobileRemote({
             <div className="grid grid-cols-3 gap-2">
               <button
                 onClick={() => socketRef.current?.emit('spatial:mouse_click', { button: 'left' })}
-                className="py-3 rounded-xl bg-white dark:bg-slate-900 active:bg-cyan-500/20 border border-slate-300 dark:border-slate-700 text-xs font-semibold shadow-sm"
+                className="py-3 rounded-xl bg-white dark:bg-slate-900 active:bg-amber-500/20 border border-slate-300 dark:border-slate-700 text-xs font-semibold shadow-sm"
               >
                 Left Click
               </button>
               <button
                 onClick={() => socketRef.current?.emit('spatial:mouse_click', { button: 'double' })}
-                className="py-3 rounded-xl bg-white dark:bg-slate-900 active:bg-cyan-500/20 border border-slate-300 dark:border-slate-700 text-xs font-semibold shadow-sm"
+                className="py-3 rounded-xl bg-white dark:bg-slate-900 active:bg-amber-500/20 border border-slate-300 dark:border-slate-700 text-xs font-semibold shadow-sm"
               >
                 Double Click
               </button>
               <button
                 onClick={() => socketRef.current?.emit('spatial:mouse_click', { button: 'right' })}
-                className="py-3 rounded-xl bg-white dark:bg-slate-900 active:bg-cyan-500/20 border border-slate-300 dark:border-slate-700 text-xs font-semibold shadow-sm"
+                className="py-3 rounded-xl bg-white dark:bg-slate-900 active:bg-amber-500/20 border border-slate-300 dark:border-slate-700 text-xs font-semibold shadow-sm"
               >
                 Right Click
               </button>
@@ -424,7 +535,7 @@ export function MobileRemote({
             <div className="glass-panel rounded-2xl p-3.5 space-y-2.5">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 text-xs font-bold">
-                  <Compass className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+                  <Compass className="w-4 h-4 text-amber-500" />
                   Air-Mouse (Wave Phone to Point)
                 </div>
                 <button
@@ -442,7 +553,7 @@ export function MobileRemote({
               ) : !gyroReady ? (
                 <button
                   onClick={requestIosMotionPermission}
-                  className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold"
+                  className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold"
                 >
                   Tap to Allow Motion Control
                 </button>
@@ -456,8 +567,8 @@ export function MobileRemote({
                     style={{ touchAction: 'none' }}
                     className={`w-full py-4 rounded-xl font-bold text-xs sm:text-sm transition-all border ${
                       clutchActive
-                        ? 'bg-cyan-500 text-slate-950 border-cyan-300 shadow-[0_0_25px_rgba(34,211,238,0.45)]'
-                        : 'bg-slate-100 dark:bg-slate-900 text-cyan-700 dark:text-cyan-300 border-cyan-500/40'
+                        ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-[0_0_25px_rgba(245,158,11,0.45)]'
+                        : 'bg-slate-100 dark:bg-slate-900 text-amber-700 dark:text-amber-300 border-amber-500/40'
                     }`}
                   >
                     {clutchActive ? 'AIMING NOW — MOVE PHONE IN AIR' : 'HOLD & WAVE PHONE TO MOVE MOUSE'}
@@ -470,7 +581,7 @@ export function MobileRemote({
                       max="36"
                       value={gyroSensitivity}
                       onChange={(e) => setGyroSensitivity(Number(e.target.value))}
-                      className="flex-1 accent-cyan-500"
+                      className="flex-1 accent-amber-500"
                     />
                     <span className="font-mono w-6 text-right">{gyroSensitivity}</span>
                   </div>
@@ -486,7 +597,7 @@ export function MobileRemote({
                   step="0.2"
                   value={sensitivity}
                   onChange={(e) => setSensitivity(Number(e.target.value))}
-                  className="flex-1 accent-indigo-500"
+                  className="flex-1 accent-amber-500"
                 />
                 <span className="font-mono w-6 text-right">{sensitivity}x</span>
               </div>
@@ -497,7 +608,7 @@ export function MobileRemote({
         {activeTab === 'deck' && (
           <div className="space-y-3 flex-1">
             <div className="glass-panel rounded-2xl p-4 space-y-3">
-              <div className="flex items-center gap-2 text-xs font-bold text-cyan-700 dark:text-cyan-300">
+              <div className="flex items-center gap-2 text-xs font-bold text-amber-700 dark:text-amber-300">
                 <Presentation className="w-4 h-4" />
                 Presentation Slide Remote
               </div>
@@ -506,14 +617,14 @@ export function MobileRemote({
                   onClick={() => sendOsAction('slide_prev', 'Previous Slide')}
                   className="py-7 rounded-2xl bg-slate-100 dark:bg-slate-900 active:bg-slate-200 dark:active:bg-slate-800 border border-slate-300 dark:border-slate-700 flex flex-col items-center gap-1.5 text-sm font-bold"
                 >
-                  <ArrowLeft className="w-6 h-6 text-cyan-600 dark:text-cyan-400" />
+                  <ArrowLeft className="w-6 h-6 text-amber-500" />
                   PREVIOUS
                 </button>
                 <button
                   onClick={() => sendOsAction('slide_next', 'Next Slide')}
-                  className="py-7 rounded-2xl bg-cyan-500/15 active:bg-cyan-500/30 border border-cyan-500/40 flex flex-col items-center gap-1.5 text-sm font-bold text-cyan-800 dark:text-cyan-200"
+                  className="py-7 rounded-2xl bg-amber-500/15 active:bg-amber-500/30 border border-amber-500/40 flex flex-col items-center gap-1.5 text-sm font-bold text-amber-800 dark:text-amber-200"
                 >
-                  <ArrowRight className="w-6 h-6 text-cyan-600 dark:text-cyan-300" />
+                  <ArrowRight className="w-6 h-6 text-amber-500" />
                   NEXT SLIDE
                 </button>
               </div>
@@ -534,7 +645,7 @@ export function MobileRemote({
             </div>
 
             <div className="glass-panel rounded-2xl p-4 space-y-3">
-              <div className="flex items-center gap-2 text-xs font-bold text-indigo-700 dark:text-indigo-300">
+              <div className="flex items-center gap-2 text-xs font-bold text-amber-700 dark:text-amber-300">
                 <Volume2 className="w-4 h-4" />
                 Sound &amp; Video Controls
               </div>
@@ -549,13 +660,13 @@ export function MobileRemote({
                   onClick={() => sendOsAction('play_pause', 'Play / Pause')}
                   className="py-3 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 flex items-center justify-center"
                 >
-                  <Play className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+                  <Play className="w-4 h-4 text-emerald-500" />
                 </button>
                 <button
                   onClick={() => sendOsAction('vol_mute', 'Mute Toggled')}
                   className="py-3 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 flex items-center justify-center"
                 >
-                  <VolumeX className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                  <VolumeX className="w-4 h-4 text-amber-500" />
                 </button>
                 <button
                   onClick={() => sendOsAction('vol_up', 'Volume Up')}
@@ -594,7 +705,7 @@ export function MobileRemote({
             />
 
             <div className="glass-panel rounded-2xl p-4 space-y-3">
-              <div className="flex items-center gap-2 text-xs font-bold text-indigo-700 dark:text-indigo-300">
+              <div className="flex items-center gap-2 text-xs font-bold text-amber-700 dark:text-amber-300">
                 <Clipboard className="w-4 h-4" />
                 Shared Clipboard
               </div>
@@ -611,7 +722,7 @@ export function MobileRemote({
                     setTimeout(() => setCopiedClip(false), 1800);
                   }}
                   disabled={!snapshot.clipboard?.text}
-                  className="w-full py-2.5 rounded-xl bg-indigo-600 disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                  className="w-full py-2.5 rounded-xl bg-slate-900 dark:bg-slate-800 disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
                 >
                   {copiedClip ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                   {copiedClip ? 'Copied to Phone!' : 'Copy to Phone Clipboard'}
@@ -624,7 +735,7 @@ export function MobileRemote({
                   value={clipDraft}
                   onChange={(e) => setClipDraft(e.target.value)}
                   placeholder="Paste any link or note to send to laptop..."
-                  className="w-full rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 p-2.5 text-xs focus:outline-none focus:border-cyan-500"
+                  className="w-full rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 p-2.5 text-xs focus:outline-none focus:border-amber-500"
                 />
                 <button
                   onClick={() => {
@@ -634,7 +745,7 @@ export function MobileRemote({
                       setClipDraft('');
                     });
                   }}
-                  className="w-full py-2.5 rounded-xl bg-cyan-600 dark:bg-cyan-500 text-white dark:text-slate-950 font-bold text-xs inline-flex items-center justify-center gap-1.5"
+                  className="w-full py-2.5 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs inline-flex items-center justify-center gap-1.5"
                 >
                   <Send className="w-3.5 h-3.5" />
                   Send Text to Laptop
@@ -645,22 +756,34 @@ export function MobileRemote({
         )}
 
         {activeTab === 'camera' && (
-          <div className="glass-panel rounded-2xl p-4 space-y-4 flex-1">
+          <div className="glass-panel rounded-2xl p-4 space-y-3.5 flex-1">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs font-bold text-indigo-700 dark:text-indigo-300">
+              <div className="flex items-center gap-2 text-xs font-bold text-amber-700 dark:text-amber-300">
                 <Video className="w-4 h-4" />
-                Wireless Phone Camera
+                Wireless Camera Broadcast
               </div>
               <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                 {camStreaming ? (facingMode === 'environment' ? 'Back Cam Live' : 'Front Cam Live') : 'Off'}
               </span>
             </div>
 
-            <p className="text-xs text-slate-600 dark:text-slate-400">
-              Use your phone as a wireless webcam or document scanner straight onto your computer screen.
-            </p>
+            {/* 144p to 4K Quality Selector */}
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="text-slate-600 dark:text-slate-400 font-medium">Quality (144p–4K):</span>
+              <select
+                value={qualityId}
+                onChange={(e) => changeQuality(e.target.value)}
+                className="rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 px-2.5 py-1.5 text-xs font-semibold focus:outline-none focus:border-amber-500"
+              >
+                {CAMERA_QUALITY_PRESETS.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.label} ({p.width}×{p.height} · {p.tag})
+                  </option>
+                ))}
+              </select>
+            </div>
 
-            <div className="rounded-xl overflow-hidden bg-slate-900 aspect-video border border-slate-300 dark:border-slate-800 flex items-center justify-center">
+            <div className="rounded-xl overflow-hidden bg-slate-950 aspect-video border border-slate-300 dark:border-slate-800 flex items-center justify-center">
               <video
                 ref={localVideoRef}
                 playsInline
@@ -671,9 +794,37 @@ export function MobileRemote({
               {!localStream && (
                 <div className="text-center text-xs text-slate-400 space-y-1 px-4">
                   <VideoOff className="w-6 h-6 mx-auto text-slate-500" />
-                  <div>Camera preview appears here</div>
+                  <div>Pick 144p to 4K above &amp; tap Start</div>
                 </div>
               )}
+            </div>
+
+            {/* Stream Info Bar */}
+            <div className="rounded-xl bg-slate-100 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 px-3 py-2 text-[11px] space-y-1">
+              <div className="flex items-center justify-between font-medium">
+                <span className="inline-flex items-center gap-1">
+                  <Info className="w-3.5 h-3.5 text-amber-500" />
+                  {camStreaming && streamMeta?.width
+                    ? `${streamMeta.width}×${streamMeta.height} (${streamMeta.tier}) · ${streamMeta.fps} FPS`
+                    : `Preset: ${activePreset.width}×${activePreset.height} (${activePreset.label})`}
+                </span>
+                <span className="font-mono text-amber-600 dark:text-amber-400">
+                  {activePreset.bitrateLabel}
+                </span>
+              </div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center justify-between">
+                <span>
+                  Mode: {camTransport === 'relay' ? 'Relay Fallback 🔒' : 'WebRTC Direct ⚡'}
+                </span>
+                {camStreaming && camTransport !== 'relay' && (
+                  <button
+                    onClick={forceRelayMode}
+                    className="text-amber-600 dark:text-amber-400 font-semibold underline inline-flex items-center gap-1"
+                  >
+                    <Radio className="w-3 h-3" /> Use Relay Mode
+                  </button>
+                )}
+              </div>
             </div>
 
             {cameraError && (
@@ -684,27 +835,34 @@ export function MobileRemote({
 
             {!camStreaming ? (
               <button
-                onClick={() => startCamera('environment')}
-                className="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm inline-flex items-center justify-center gap-2"
+                onClick={() => startCamera('environment', qualityId)}
+                className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-2"
               >
                 <Camera className="w-4 h-4" />
                 Start Wireless Camera
               </button>
             ) : (
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-3 gap-2">
                 <button
                   onClick={flipCamera}
-                  className="py-3 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-bold text-xs inline-flex items-center justify-center gap-1.5"
+                  className="py-3 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 font-bold text-[11px] inline-flex items-center justify-center gap-1"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  Flip Camera
+                  Flip
+                </button>
+                <button
+                  onClick={toggleMobilePiP}
+                  className="py-3 rounded-xl bg-slate-900 dark:bg-slate-800 text-white font-bold text-[11px] inline-flex items-center justify-center gap-1"
+                >
+                  <PictureInPicture2 className="w-3.5 h-3.5 text-amber-400" />
+                  PiP
                 </button>
                 <button
                   onClick={stopCamera}
-                  className="py-3 rounded-xl bg-rose-600 text-white font-bold text-xs inline-flex items-center justify-center gap-1.5"
+                  className="py-3 rounded-xl bg-rose-600 text-white font-bold text-[11px] inline-flex items-center justify-center gap-1"
                 >
                   <VideoOff className="w-3.5 h-3.5" />
-                  Stop Stream
+                  Stop
                 </button>
               </div>
             )}
@@ -712,12 +870,30 @@ export function MobileRemote({
         )}
       </div>
 
+      {/* Floating Mini-PiP Window on Phone (Works across tabs & browsers!) */}
+      {miniPipOpen && localStream && (
+        <div className="fixed bottom-20 right-3 z-50 w-44 rounded-2xl overflow-hidden shadow-2xl border-2 border-amber-500/80 bg-slate-950">
+          <div className="px-2.5 py-1 bg-slate-900 flex items-center justify-between text-[10px] text-slate-200">
+            <span className="font-semibold flex items-center gap-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              PiP · {activePreset.label}
+            </span>
+            <button onClick={() => setMiniPipOpen(false)} className="p-0.5">
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+          <div className="aspect-video bg-black">
+            <video ref={miniPipVideoRef} playsInline autoPlay muted className="w-full h-full object-cover" />
+          </div>
+        </div>
+      )}
+
       {/* Bottom Tab Navigation (safe-area padded for iPhone home indicator) */}
-      <nav className="border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 grid grid-cols-4 text-[10px] font-semibold pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <nav className="border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#0b0e14]/95 grid grid-cols-4 text-[10px] font-semibold pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <button
           onClick={() => setActiveTab('control')}
           className={`py-3 flex flex-col items-center gap-1 ${
-            activeTab === 'control' ? 'text-cyan-600 dark:text-cyan-400' : 'text-slate-500 dark:text-slate-400'
+            activeTab === 'control' ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'
           }`}
         >
           <MousePointer2 className="w-4 h-4" />
@@ -726,7 +902,7 @@ export function MobileRemote({
         <button
           onClick={() => setActiveTab('deck')}
           className={`py-3 flex flex-col items-center gap-1 ${
-            activeTab === 'deck' ? 'text-cyan-600 dark:text-cyan-400' : 'text-slate-500 dark:text-slate-400'
+            activeTab === 'deck' ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'
           }`}
         >
           <Presentation className="w-4 h-4" />
@@ -735,7 +911,7 @@ export function MobileRemote({
         <button
           onClick={() => setActiveTab('share')}
           className={`py-3 flex flex-col items-center gap-1 ${
-            activeTab === 'share' ? 'text-cyan-600 dark:text-cyan-400' : 'text-slate-500 dark:text-slate-400'
+            activeTab === 'share' ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'
           }`}
         >
           <FileUp className="w-4 h-4" />
@@ -744,7 +920,7 @@ export function MobileRemote({
         <button
           onClick={() => setActiveTab('camera')}
           className={`py-3 flex flex-col items-center gap-1 ${
-            activeTab === 'camera' ? 'text-cyan-600 dark:text-cyan-400' : 'text-slate-500 dark:text-slate-400'
+            activeTab === 'camera' ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'
           }`}
         >
           <Video className="w-4 h-4" />

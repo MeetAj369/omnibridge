@@ -390,16 +390,50 @@ export function attachOmniHub(io) {
       if (!joinedRoom) return;
       socket.to(joinedRoom).emit('camera:status', {
         active: Boolean(payload.active),
+        quality: payload.quality || '720p',
+        transport: payload.transport || 'webrtc-p2p',
         fromDevice: clientMeta?.name || 'Phone'
       });
       await addLog({
         roomCode: joinedRoom,
         kind: 'camera',
-        summary: payload.active ? 'Started Wireless Phone Camera stream' : 'Stopped Wireless Phone Camera stream',
-        transport: 'webrtc-p2p',
+        summary: payload.active
+          ? `Started Wireless Phone Camera (${payload.quality || '720p'})`
+          : 'Stopped Wireless Phone Camera stream',
+        transport: payload.transport === 'relay' ? 'relay' : 'webrtc-p2p',
         fromDevice: clientMeta?.name || 'Phone'
       });
       await broadcastRoomSnapshot(joinedRoom);
+    });
+
+    socket.on('camera:request_offer', () => {
+      if (!joinedRoom) return;
+      socket.to(joinedRoom).emit('camera:request_offer', { fromSocketId: socket.id });
+    });
+
+    socket.on('camera:set_quality', (payload = {}) => {
+      if (!joinedRoom) return;
+      socket.to(joinedRoom).emit('camera:set_quality', {
+        quality: String(payload.quality || '720p').slice(0, 10)
+      });
+    });
+
+    socket.on('camera:meta', (payload = {}) => {
+      if (!joinedRoom) return;
+      socket.to(joinedRoom).emit('camera:meta', payload);
+    });
+
+    socket.on('camera:relay_frame', (payload = {}) => {
+      if (!joinedRoom || typeof payload.dataUrl !== 'string') return;
+      if (payload.dataUrl.length > 260000) return; // Cap single JPEG frame cleanly
+      socket.to(joinedRoom).emit('camera:relay_frame', {
+        dataUrl: payload.dataUrl,
+        width: payload.width,
+        height: payload.height,
+        fps: payload.fps,
+        quality: payload.quality,
+        ts: payload.ts
+      });
     });
 
     socket.on('mobile:telemetry', async (payload = {}) => {

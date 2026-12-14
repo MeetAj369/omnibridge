@@ -33,7 +33,7 @@ export function FileDropCard({
     <div className="glass-panel rounded-2xl p-5 space-y-3.5">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <FileUp className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+          <FileUp className="w-4 h-4 text-amber-600 dark:text-amber-400" />
           <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
             Send Files (Phone ↔ PC)
           </h3>
@@ -52,7 +52,7 @@ export function FileDropCard({
         type="button"
         onClick={() => inputRef.current?.click()}
         disabled={Boolean(transferState)}
-        className="w-full py-3 px-4 rounded-xl border-2 border-dashed border-cyan-500/40 hover:border-cyan-500 bg-cyan-500/5 hover:bg-cyan-500/10 disabled:opacity-50 text-xs font-bold text-cyan-700 dark:text-cyan-300 inline-flex items-center justify-center gap-2 cursor-pointer transition"
+        className="w-full py-3 px-4 rounded-xl border-2 border-dashed border-amber-500/45 hover:border-amber-500 bg-amber-500/5 hover:bg-amber-500/10 disabled:opacity-50 text-xs font-bold text-amber-700 dark:text-amber-300 inline-flex items-center justify-center gap-2 cursor-pointer transition"
       >
         <Upload className="w-4 h-4" />
         {transferState ? 'Transfer in Progress...' : 'Choose a File to Send'}
@@ -111,7 +111,7 @@ export function FileDropCard({
                 <a
                   href={item.url}
                   download={item.name}
-                  className="shrink-0 px-2.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 text-[11px] font-bold inline-flex items-center gap-1"
+                  className="shrink-0 px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-bold inline-flex items-center gap-1"
                 >
                   <Download className="w-3 h-3" />
                   Save

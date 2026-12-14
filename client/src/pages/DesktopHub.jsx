@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
   Check,
   CheckCircle2,
   Circle,
@@ -9,16 +11,15 @@ import {
   Database,
   Gauge,
   HelpCircle,
+  Loader2,
   Lock,
   Play,
-  Presentation,
   Send,
   Smartphone,
   Sparkles,
   Terminal,
   Volume2,
-  VolumeX,
-  Zap
+  VolumeX
 } from 'lucide-react';
 import { QrPairingCard } from '../components/QrPairingCard';
 import { DeviceTwin3D } from '../components/DeviceTwin3D';
@@ -61,6 +62,7 @@ const KIND_LABELS = {
 export function DesktopHub({
   socketRef,
   connected,
+  connectingSeconds,
   rttMs,
   rttHistory,
   snapshot,
@@ -84,11 +86,16 @@ export function DesktopHub({
     socketRef,
     connected
   );
-  const { streaming: cameraStreaming, remoteStream } = useContinuityCamera(
-    socketRef,
-    connected,
-    'receiver'
-  );
+  const {
+    streaming: cameraStreaming,
+    qualityId,
+    transport: cameraTransport,
+    streamMeta,
+    remoteStream,
+    relayFrameUrl,
+    changeQuality,
+    requestReconnect
+  } = useContinuityCamera(socketRef, connected, 'receiver');
 
   useEffect(() => {
     fetch(apiUrl('/api/network-info'))
@@ -177,24 +184,15 @@ export function DesktopHub({
         mobileTelemetry={mobileTelemetry}
       />
 
-      {/* Top Navigation Bar */}
-      <header className="border-b border-slate-200/90 dark:border-slate-800/80 bg-white/80 dark:bg-slate-950/80 backdrop-blur-md sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      {/* Branded Top Navigation Bar */}
+      <header className="border-b border-slate-200/90 dark:border-slate-800/80 bg-white/85 dark:bg-[#0b0e14]/88 backdrop-blur-md sticky top-0 z-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-400 to-indigo-500 flex items-center justify-center shadow-lg shadow-cyan-500/20">
-              <Zap className="w-5 h-5 text-slate-950" />
-            </div>
-            <div>
-              <h1 className="text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-white flex items-center gap-2">
-                OmniBridge
-                <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30">
-                  Phone-to-PC Hub
-                </span>
-              </h1>
-              <p className="text-xs text-slate-600 dark:text-slate-400">
-                Wireless mouse, presentation remote, file teleport, phone camera &amp; shared clipboard
-              </p>
-            </div>
+            <img
+              src={theme === 'dark' ? '/brand/logo-dark.png' : '/brand/logo-light.png'}
+              alt="OmniBridge · Connect · Control · Automate"
+              className="h-10 sm:h-11 w-auto object-contain select-none"
+            />
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -202,17 +200,21 @@ export function DesktopHub({
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border font-medium ${
                 connected
                   ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-                  : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+                  : 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300'
               }`}
             >
-              <span className={`w-2 h-2 rounded-full ${connected ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-              {connected ? 'Ready' : 'Connecting...'}
+              {connected ? (
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              ) : (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              )}
+              {connected ? 'Connected' : 'Waking Server...'}
             </span>
 
             <span
               className={`hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border ${
                 dbConnected
-                  ? 'bg-indigo-500/10 border-indigo-500/30 text-indigo-700 dark:text-indigo-300'
+                  ? 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300'
                   : 'bg-white/80 dark:bg-slate-800/90 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'
               }`}
             >
@@ -224,7 +226,7 @@ export function DesktopHub({
               onClick={() => setBenchmarksOpen(true)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-medium cursor-pointer"
             >
-              <Gauge className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+              <Gauge className="w-3.5 h-3.5 text-amber-500" />
               Benchmarks
             </button>
 
@@ -232,22 +234,31 @@ export function DesktopHub({
               onClick={() => setSetupOpen(true)}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-medium cursor-pointer"
             >
-              <HelpCircle className="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
+              <HelpCircle className="w-3.5 h-3.5 text-amber-500" />
               Setup Guide
             </button>
 
             <button
               onClick={() => onSwitchToMobile(roomCode)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-cyan-600 hover:bg-cyan-500 dark:bg-slate-800 dark:hover:bg-slate-700 border border-cyan-600 dark:border-slate-700 text-white dark:text-slate-200 font-medium cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold cursor-pointer shadow-sm"
             >
-              <Smartphone className="w-3.5 h-3.5 dark:text-cyan-400" />
-              Preview Phone Remote
+              <Smartphone className="w-3.5 h-3.5" />
+              Phone Remote
             </button>
 
             <ThemeToggle theme={theme} onToggle={onToggleTheme} />
           </div>
         </div>
       </header>
+
+      {!connected && connectingSeconds >= 2 && (
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-4">
+          <div className="rounded-2xl bg-amber-500/15 border border-amber-500/35 text-amber-900 dark:text-amber-200 px-4 py-2.5 text-xs font-medium flex items-center gap-2">
+            <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+            Waking up the free Render cloud server ({connectingSeconds}s) — first load after 15 mins of sleep usually takes ~25–40 seconds.
+          </div>
+        </div>
+      )}
 
       {activeAlert && (
         <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-4">
@@ -273,12 +284,12 @@ export function DesktopHub({
             )}
             <div>
               <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                1. Connect Laptop Helper
+                1. Start Laptop Helper
               </div>
               <div className="text-[11px] text-slate-600 dark:text-slate-400">
                 {hostOnline
-                  ? 'Linked — ready to move mouse & lock screen'
-                  : 'Click here to start Laptop Helper for mouse control'}
+                  ? 'Linked — ready for mouse, slides & lock'
+                  : 'Double-click Start-Laptop-Helper.cmd on PC'}
               </div>
             </div>
           </button>
@@ -287,7 +298,7 @@ export function DesktopHub({
             {phoneOnline ? (
               <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
             ) : (
-              <Circle className="w-5 h-5 text-cyan-500 shrink-0" />
+              <Circle className="w-5 h-5 text-amber-500 shrink-0" />
             )}
             <div>
               <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
@@ -295,7 +306,7 @@ export function DesktopHub({
               </div>
               <div className="text-[11px] text-slate-600 dark:text-slate-400">
                 {phoneOnline
-                  ? 'Phone connected! Try Mouse, Files, or Camera.'
+                  ? 'Phone connected! Try Mouse, Files, or 4K Cam.'
                   : 'Point iPhone/Android camera at the QR below'}
               </div>
             </div>
@@ -312,7 +323,7 @@ export function DesktopHub({
                 3. Control Wirelessly
               </div>
               <div className="text-[11px] text-slate-600 dark:text-slate-400">
-                Move cursor, drop files, stream camera, or lock PC
+                Move cursor, drop files, stream PiP camera, or lock PC
               </div>
             </div>
           </div>
@@ -320,7 +331,7 @@ export function DesktopHub({
       </section>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Left Column: QR Pairing + Wireless Phone Camera + Connected Devices */}
+        {/* Left Column: QR Pairing + Wireless Phone Camera (144p-4K + PiP) + Connected Devices */}
         <div className="lg:col-span-4 space-y-5">
           <QrPairingCard
             code={roomCode}
@@ -330,7 +341,16 @@ export function DesktopHub({
               initRoom('');
             }}
           />
-          <CameraStudioCard streaming={cameraStreaming} remoteStream={remoteStream} />
+          <CameraStudioCard
+            streaming={cameraStreaming}
+            remoteStream={remoteStream}
+            relayFrameUrl={relayFrameUrl}
+            qualityId={qualityId}
+            transport={cameraTransport}
+            streamMeta={streamMeta}
+            onChangeQuality={changeQuality}
+            onReconnect={requestReconnect}
+          />
           <CapabilityMatrix devices={snapshot.devices} hostAgent={snapshot.hostAgent} />
         </div>
 
@@ -349,7 +369,7 @@ export function DesktopHub({
           <div className="glass-panel rounded-2xl p-5 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Clipboard className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                <Clipboard className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                 <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                   Shared Clipboard (Phone ↔ PC)
                 </h3>
@@ -360,12 +380,12 @@ export function DesktopHub({
             {snapshot.clipboard?.text ? (
               <div className="rounded-xl bg-slate-100 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-3 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-cyan-700 dark:text-cyan-400 font-semibold">
+                  <span className="text-[11px] text-amber-700 dark:text-amber-400 font-semibold">
                     From {snapshot.clipboard.fromDevice}
                   </span>
                   <button
                     onClick={copyReceivedClipboard}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 dark:text-indigo-300 hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-300 hover:underline cursor-pointer"
                   >
                     {copiedClip ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                     {copiedClip ? 'Copied!' : 'Copy'}
@@ -388,11 +408,11 @@ export function DesktopHub({
                 onChange={(e) => setClipInput(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && sendClipboard()}
                 placeholder="Type link or note to send to phone..."
-                className="flex-1 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-cyan-500"
+                className="flex-1 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
               />
               <button
                 onClick={sendClipboard}
-                className="px-3.5 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-slate-950 font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
+                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs inline-flex items-center gap-1 cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
                 Send
@@ -403,7 +423,7 @@ export function DesktopHub({
           <div className="glass-panel rounded-2xl p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Volume2 className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+                <Volume2 className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                 <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                   Quick Laptop Controls
                 </h3>
@@ -420,32 +440,51 @@ export function DesktopHub({
 
             <div className="grid grid-cols-2 gap-2 text-xs font-medium">
               <button
-                onClick={() => triggerOsAction('play_pause')}
-                className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                onClick={() => triggerOsAction('slide_prev')}
+                className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <Play className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                <ArrowLeft className="w-3.5 h-3.5 text-amber-500" />
+                Prev Slide
+              </button>
+              <button
+                onClick={() => triggerOsAction('slide_next')}
+                className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <ArrowRight className="w-3.5 h-3.5 text-amber-500" />
+                Next Slide
+              </button>
+              <button
+                onClick={() => triggerOsAction('vol_down')}
+                className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 cursor-pointer"
+              >
+                Vol -
+              </button>
+              <button
+                onClick={() => triggerOsAction('vol_up')}
+                className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 cursor-pointer"
+              >
+                Vol +
+              </button>
+              <button
+                onClick={() => triggerOsAction('play_pause')}
+                className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Play className="w-3.5 h-3.5 text-emerald-500" />
                 Play / Pause
               </button>
               <button
                 onClick={() => triggerOsAction('vol_mute')}
-                className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <VolumeX className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                <VolumeX className="w-3.5 h-3.5 text-amber-500" />
                 Mute Sound
               </button>
               <button
-                onClick={() => triggerOsAction('slide_next')}
-                className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Presentation className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                Next Slide
-              </button>
-              <button
                 onClick={() => triggerOsAction('lock')}
-                className="py-2.5 px-3 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/35 text-rose-700 dark:text-rose-300 font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="col-span-2 py-2.5 px-3 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/35 text-rose-700 dark:text-rose-300 font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Lock className="w-3.5 h-3.5" />
-                Lock Screen
+                Lock Laptop Screen
               </button>
             </div>
           </div>
@@ -462,7 +501,7 @@ export function DesktopHub({
 
           <div className="glass-panel rounded-2xl p-5 space-y-3">
             <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-amber-500 dark:text-amber-400" />
+              <Sparkles className="w-4 h-4 text-amber-500" />
               <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                 Smart Auto-Actions
               </h3>
@@ -488,7 +527,7 @@ export function DesktopHub({
                       type="checkbox"
                       checked={Boolean(rule.enabled)}
                       onChange={(e) => handleRuleToggle(rule.ruleKey, e.target.checked)}
-                      className="mt-1 h-4 w-4 accent-cyan-600 dark:accent-cyan-400 cursor-pointer"
+                      className="mt-1 h-4 w-4 accent-amber-500 cursor-pointer"
                     />
                   </label>
                 );
@@ -498,7 +537,7 @@ export function DesktopHub({
 
           <div className="glass-panel rounded-2xl p-5 space-y-3">
             <div className="flex items-center gap-2">
-              <Terminal className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+              <Terminal className="w-4 h-4 text-amber-500" />
               <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                 Recent Activity
               </h3>
@@ -513,7 +552,7 @@ export function DesktopHub({
                     className="text-[11px] rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800/80 px-3 py-2 flex items-start justify-between gap-2"
                   >
                     <span className="text-slate-700 dark:text-slate-300">
-                      <span className="text-cyan-700 dark:text-cyan-400 font-semibold mr-1.5">
+                      <span className="text-amber-600 dark:text-amber-400 font-semibold mr-1.5">
                         {KIND_LABELS[log.kind] || 'Event'}:
                       </span>
                       {log.summary}

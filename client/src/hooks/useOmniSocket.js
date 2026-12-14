@@ -5,6 +5,7 @@ import { SERVER_BASE_URL } from '../config/env';
 export function useOmniSocket() {
   const socketRef = useRef(null);
   const [connected, setConnected] = useState(false);
+  const [connectingSeconds, setConnectingSeconds] = useState(0);
   const [rttMs, setRttMs] = useState(null);
   const [rttHistory, setRttHistory] = useState([]);
   const [snapshot, setSnapshot] = useState({
@@ -24,12 +25,17 @@ export function useOmniSocket() {
   useEffect(() => {
     const socket = io(SERVER_BASE_URL || undefined, {
       transports: ['websocket', 'polling'],
-      reconnectionAttempts: 20,
-      reconnectionDelay: 1000
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 800,
+      reconnectionDelayMax: 3000,
+      timeout: 20000
     });
     socketRef.current = socket;
 
-    socket.on('connect', () => setConnected(true));
+    socket.on('connect', () => {
+      setConnected(true);
+      setConnectingSeconds(0);
+    });
     socket.on('disconnect', () => setConnected(false));
 
     socket.on('room:snapshot', (data) => {
@@ -72,6 +78,12 @@ export function useOmniSocket() {
       setGyroPose(pose);
     });
 
+    const waitTimer = setInterval(() => {
+      if (!socket.connected) {
+        setConnectingSeconds((s) => s + 1);
+      }
+    }, 1000);
+
     const pingInterval = setInterval(() => {
       if (!socket.connected) return;
       const start = performance.now();
@@ -83,6 +95,7 @@ export function useOmniSocket() {
     }, 3000);
 
     return () => {
+      clearInterval(waitTimer);
       clearInterval(pingInterval);
       socket.disconnect();
     };
@@ -92,6 +105,7 @@ export function useOmniSocket() {
     socket: socketRef.current,
     socketRef,
     connected,
+    connectingSeconds,
     rttMs,
     rttHistory,
     snapshot,

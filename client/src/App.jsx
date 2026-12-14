@@ -15,6 +15,7 @@ export default function App() {
   const {
     socketRef,
     connected,
+    connectingSeconds,
     rttMs,
     rttHistory,
     snapshot,
@@ -30,6 +31,7 @@ export default function App() {
         initialCode={manualCode}
         socketRef={socketRef}
         connected={connected}
+        connectingSeconds={connectingSeconds}
         rttMs={rttMs}
         snapshot={snapshot}
         theme={theme}
@@ -43,6 +45,7 @@ export default function App() {
     <DesktopHub
       socketRef={socketRef}
       connected={connected}
+      connectingSeconds={connectingSeconds}
       rttMs={rttMs}
       rttHistory={rttHistory}
       snapshot={snapshot}

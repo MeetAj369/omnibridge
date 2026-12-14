@@ -28,17 +28,20 @@ export function BenchmarksModal({
   const fileLogs = logs.filter((l) => l.kind === 'file');
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4">
       <div className="glass-panel rounded-3xl max-w-2xl w-full p-6 space-y-5 text-slate-900 dark:text-slate-100 max-h-[90vh] overflow-y-auto">
         <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-bold flex items-center gap-2">
-              <Gauge className="w-5 h-5 text-cyan-600 dark:text-cyan-400" />
-              Live Performance &amp; Architecture Benchmarks
-            </h2>
-            <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-              Real-time network latency, file transfer speeds, and system telemetry.
-            </p>
+          <div className="flex items-center gap-3">
+            <img src="/brand/app-icon.png" alt="OmniBridge" className="w-9 h-9 rounded-xl shadow" />
+            <div>
+              <h2 className="text-lg font-bold flex items-center gap-2">
+                <Gauge className="w-5 h-5 text-amber-500" />
+                Live Performance &amp; Benchmarks
+              </h2>
+              <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                Real-time latency, file transfer speeds, and hardware status.
+              </p>
+            </div>
           </div>
           <button
             onClick={onClose}
@@ -48,7 +51,6 @@ export function BenchmarksModal({
           </button>
         </div>
 
-        {/* Latency Stats + Live Sparkline */}
         <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold flex items-center gap-1.5">
@@ -70,12 +72,11 @@ export function BenchmarksModal({
                 className="rounded-xl bg-white dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 py-2"
               >
                 <div className="text-[10px] text-slate-500">{lbl}</div>
-                <div className="text-sm font-mono font-bold text-cyan-700 dark:text-cyan-300">{val}</div>
+                <div className="text-sm font-mono font-bold text-amber-600 dark:text-amber-400">{val}</div>
               </div>
             ))}
           </div>
 
-          {/* Live Bar Chart */}
           <div className="h-20 flex items-end gap-1 pt-2 px-1 rounded-xl bg-white dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
             {rttHistory.length === 0 ? (
               <div className="w-full text-center text-xs text-slate-400 self-center">
@@ -86,7 +87,7 @@ export function BenchmarksModal({
                 <div
                   key={i}
                   title={`${val} ms`}
-                  className="flex-1 rounded-t bg-gradient-to-t from-cyan-500 to-indigo-500 transition-all"
+                  className="flex-1 rounded-t bg-gradient-to-t from-amber-500 to-orange-400 transition-all"
                   style={{ height: `${Math.max(10, Math.round((val / maxSample) * 100))}%` }}
                 />
               ))
@@ -94,10 +95,9 @@ export function BenchmarksModal({
           </div>
         </div>
 
-        {/* Phone & Laptop Resource Comparison */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
           <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 p-4 space-y-1.5">
-            <div className="font-bold flex items-center gap-1.5 text-indigo-600 dark:text-indigo-400">
+            <div className="font-bold flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
               <Cpu className="w-4 h-4" /> Laptop Host Telemetry
             </div>
             <div className="text-slate-600 dark:text-slate-300">
@@ -132,7 +132,6 @@ export function BenchmarksModal({
           </div>
         </div>
 
-        {/* Transfer Throughput Benchmarks */}
         <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
           <div className="text-xs font-bold flex items-center gap-1.5">
             <Zap className="w-4 h-4 text-amber-500" />
@@ -160,14 +159,13 @@ export function BenchmarksModal({
           )}
         </div>
 
-        {/* Engineering Highlights */}
-        <div className="rounded-2xl bg-cyan-500/10 border border-cyan-500/30 p-3.5 text-[11px] text-slate-700 dark:text-slate-300 space-y-1">
-          <div className="font-bold flex items-center gap-1.5 text-cyan-800 dark:text-cyan-300">
+        <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-3.5 text-[11px] text-slate-700 dark:text-slate-300 space-y-1">
+          <div className="font-bold flex items-center gap-1.5 text-amber-800 dark:text-amber-300">
             <ShieldCheck className="w-4 h-4" />
             Hybrid Architecture &amp; Cross-OS Design
           </div>
           <p className="leading-relaxed">
-            OmniBridge pairs browser-native WebRTC (DataChannel P2P + Video), 60Hz DeviceOrientation filtering, and automatic Socket Relay NAT fallback with a local Node.js OS Host Agent so mouse control, screen locking, camera streaming, and verified file transfers work across Windows, macOS, Android, and iPhone.
+            OmniBridge combines WebRTC (144p–4K Camera + P2P File DataChannel + universal PiP), 60Hz Gyroscope filtering, and automatic Socket Relay NAT fallbacks with a native Win32 DPI-aware Desktop Host Agent across Windows, macOS, Android, and iPhone.
           </p>
         </div>
       </div>

@@ -14,7 +14,7 @@ export function DeviceTwin3D({ gyroPose }) {
     <div className="glass-panel rounded-2xl p-5 flex flex-col justify-between min-h-[260px]">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Compass className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+          <Compass className="w-4 h-4 text-amber-600 dark:text-amber-400" />
           <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
             Live Phone Tilt View
           </h3>
@@ -22,7 +22,7 @@ export function DeviceTwin3D({ gyroPose }) {
         <span
           className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
             clutchActive
-              ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-700 dark:text-cyan-200 animate-pulse'
+              ? 'bg-amber-500/15 border-amber-500/40 text-amber-700 dark:text-amber-300 animate-pulse'
               : 'bg-slate-100 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
           }`}
         >
@@ -34,8 +34,8 @@ export function DeviceTwin3D({ gyroPose }) {
         <div
           className={`relative w-28 h-52 rounded-[26px] border-2 transition-transform duration-75 ease-out flex flex-col items-center justify-between p-3 ${
             clutchActive
-              ? 'border-cyan-500 bg-gradient-to-br from-slate-800 to-slate-900 shadow-[0_0_32px_rgba(34,211,238,0.35)]'
-              : 'border-indigo-400/70 dark:border-indigo-500/50 bg-gradient-to-br from-slate-800 to-slate-950 shadow-xl'
+              ? 'border-amber-500 bg-gradient-to-br from-slate-800 to-slate-950 shadow-[0_0_32px_rgba(245,158,11,0.35)]'
+              : 'border-amber-500/40 dark:border-amber-500/35 bg-gradient-to-br from-slate-800 to-slate-950 shadow-xl'
           }`}
           style={{
             transform: `rotateX(${rotX}deg) rotateY(${rotY}deg) rotateZ(${rotZ}deg)`
@@ -43,14 +43,14 @@ export function DeviceTwin3D({ gyroPose }) {
         >
           <div className="w-10 h-1.5 rounded-full bg-slate-600" />
           <div className="text-center space-y-1">
-            <div className="text-[10px] uppercase tracking-widest text-cyan-300 font-semibold">
+            <div className="text-[10px] uppercase tracking-widest text-amber-400 font-semibold">
               Phone Tilt
             </div>
             <div className="text-[11px] font-mono text-slate-300">Turn {Math.round(alpha)}°</div>
             <div className="text-[11px] font-mono text-slate-300">Up/Dn {Math.round(beta)}°</div>
             <div className="text-[11px] font-mono text-slate-300">Side {Math.round(gamma)}°</div>
           </div>
-          <div className="w-8 h-1 rounded-full bg-cyan-400/50" />
+          <div className="w-8 h-1 rounded-full bg-amber-400/60" />
         </div>
       </div>
 

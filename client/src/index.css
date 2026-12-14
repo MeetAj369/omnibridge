@@ -11,35 +11,35 @@
 }
 
 .app-bg {
-  background-color: #f1f5f9;
+  background-color: #f6f4ef;
   background-image:
-    radial-gradient(circle at 15% 10%, rgba(14, 165, 233, 0.12), transparent 36%),
-    radial-gradient(circle at 85% 15%, rgba(99, 102, 241, 0.10), transparent 38%),
+    radial-gradient(circle at 14% 8%, rgba(245, 158, 11, 0.14), transparent 36%),
+    radial-gradient(circle at 86% 14%, rgba(15, 23, 42, 0.06), transparent 38%),
     linear-gradient(to right, rgba(15, 23, 42, 0.03) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(15, 23, 42, 0.03) 1px, transparent 1px);
   background-size: auto, auto, 42px 42px, 42px 42px;
 }
 
 .dark .app-bg {
-  background-color: #020617;
+  background-color: #090b10;
   background-image:
-    radial-gradient(circle at 18% 12%, rgba(34, 211, 238, 0.12), transparent 36%),
-    radial-gradient(circle at 82% 18%, rgba(99, 102, 241, 0.12), transparent 38%),
-    linear-gradient(to right, rgba(148, 163, 184, 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+    radial-gradient(circle at 16% 10%, rgba(245, 158, 11, 0.14), transparent 38%),
+    radial-gradient(circle at 84% 18%, rgba(56, 189, 248, 0.08), transparent 40%),
+    linear-gradient(to right, rgba(248, 250, 252, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(248, 250, 252, 0.03) 1px, transparent 1px);
   background-size: auto, auto, 42px 42px, 42px 42px;
 }
 
 .glass-panel {
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(148, 163, 184, 0.32);
-  box-shadow: 0 12px 30px -15px rgba(15, 23, 42, 0.12);
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(15, 23, 42, 0.10);
+  box-shadow: 0 12px 30px -15px rgba(15, 23, 42, 0.10);
   backdrop-filter: blur(14px);
 }
 
 .dark .glass-panel {
-  background: linear-gradient(155deg, rgba(15, 23, 42, 0.88), rgba(9, 14, 28, 0.94));
-  border: 1px solid rgba(56, 189, 248, 0.18);
+  background: linear-gradient(155deg, rgba(18, 22, 31, 0.92), rgba(11, 14, 21, 0.96));
+  border: 1px solid rgba(245, 158, 11, 0.16);
   box-shadow: 0 20px 50px -25px rgba(0, 0, 0, 0.85);
   backdrop-filter: blur(16px);
 }

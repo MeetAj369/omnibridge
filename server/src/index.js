@@ -24,6 +24,8 @@ app.use(express.json({ limit: '5mb' }));
 
 const server = http.createServer(app);
 const io = new Server(server, {
+  pingInterval: 15000,
+  pingTimeout: 25000,
   cors: {
     origin: CLIENT_ORIGIN === '*' ? true : CLIENT_ORIGIN,
     methods: ['GET', 'POST']
@@ -35,9 +37,19 @@ app.use('/api', createApiRouter(hubRuntime));
 
 const clientDistPath = path.resolve(__dirname, '../../client/dist');
 if (fs.existsSync(clientDistPath)) {
-  app.use(express.static(clientDistPath));
+  app.use(
+    express.static(clientDistPath, {
+      maxAge: '7d',
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html')) {
+          res.setHeader('Cache-Control', 'no-cache');
+        }
+      }
+    })
+  );
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api') || req.path.startsWith('/socket.io')) return next();
+    res.setHeader('Cache-Control', 'no-cache');
     return res.sendFile(path.join(clientDistPath, 'index.html'));
   });
 }
