@@ -41,7 +41,7 @@ if (fs.existsSync(clientDistPath)) {
     express.static(clientDistPath, {
       maxAge: '7d',
       setHeaders: (res, filePath) => {
-        if (filePath.endsWith('index.html')) {
+        if (!filePath.includes(`${path.sep}assets${path.sep}`)) {
           res.setHeader('Cache-Control', 'no-cache');
         }
       }

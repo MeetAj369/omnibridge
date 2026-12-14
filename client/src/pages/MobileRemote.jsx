@@ -410,7 +410,7 @@ export function MobileRemote({
         <div className="glass-panel rounded-3xl p-6 w-full max-w-sm space-y-5">
           <div className="flex items-center justify-between">
             <img
-              src={theme === 'dark' ? '/brand/logo-dark.png' : '/brand/logo-light.png'}
+              src={theme === 'dark' ? '/brand/logo-dark.png?v=3' : '/brand/logo-light.png?v=3'}
               alt="OmniBridge"
               className="h-8 w-auto object-contain"
             />
@@ -471,7 +471,7 @@ export function MobileRemote({
       <header className="px-4 pb-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] border-b border-slate-200 dark:border-slate-800/90 bg-white/90 dark:bg-[#0b0e14]/92 backdrop-blur flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <img
-            src={theme === 'dark' ? '/brand/emblem-dark.png' : '/brand/emblem-light.png'}
+            src={theme === 'dark' ? '/brand/emblem-dark.png?v=3' : '/brand/emblem-light.png?v=3'}
             alt="OmniBridge"
             className="w-7 h-7 object-contain shrink-0"
           />

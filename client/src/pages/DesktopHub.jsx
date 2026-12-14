@@ -212,7 +212,7 @@ export function DesktopHub({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <img
-              src={theme === 'dark' ? '/brand/logo-dark.png' : '/brand/logo-light.png'}
+              src={theme === 'dark' ? '/brand/logo-dark.png?v=3' : '/brand/logo-light.png?v=3'}
               alt="OmniBridge"
               className="h-9 sm:h-10 w-auto object-contain select-none"
             />
