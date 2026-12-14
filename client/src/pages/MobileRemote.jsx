@@ -321,8 +321,8 @@ export function MobileRemote({
 
   return (
     <div className="min-h-screen app-bg text-slate-900 dark:text-slate-100 flex flex-col select-none">
-      {/* Top Remote Bar */}
-      <header className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800/90 bg-white/90 dark:bg-slate-900/90 backdrop-blur flex items-center justify-between gap-2">
+      {/* Top Remote Bar (safe-area padded for iPhone notch / Dynamic Island) */}
+      <header className="px-4 pb-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] border-b border-slate-200 dark:border-slate-800/90 bg-white/90 dark:bg-slate-900/90 backdrop-blur flex items-center justify-between gap-2">
         <div>
           <div className="text-xs font-bold flex items-center gap-2">
             OmniBridge
@@ -353,7 +353,13 @@ export function MobileRemote({
 
       {!hostOnline && (
         <div className="bg-amber-500/15 border-b border-amber-500/30 text-amber-800 dark:text-amber-200 text-[11px] text-center py-1.5 px-3">
-          Tip: Start <strong>Laptop Helper</strong> on your Windows PC for mouse &amp; screen lock (Files, Clipboard &amp; Camera already work!).
+          Tip: Double-click <strong>Start-Laptop-Helper.cmd</strong> on your Windows PC for mouse &amp; screen lock.
+        </div>
+      )}
+
+      {hostOnline && snapshot.hostAgent?.telemetry?.interactiveDesktop === false && (
+        <div className="bg-rose-500/20 border-b border-rose-500/40 text-rose-800 dark:text-rose-200 text-[11px] text-center py-1.5 px-3">
+          Helper is running in a restricted background session — close it and double-click <strong>Start-Laptop-Helper.cmd</strong> on your desktop!
         </div>
       )}
 

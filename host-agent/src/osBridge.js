@@ -1,9 +1,13 @@
-import { execFile } from 'child_process';
+import { execFile, spawn } from 'child_process';
 import os from 'os';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { Button, Key, Point, clipboard, keyboard, mouse, screen } from '@nut-tree-fork/nut-js';
 import si from 'systeminformation';
 
-// Zero artificial delay for crisp real-time Air-Mouse & Touchpad cursor response
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
 mouse.config.autoDelayMs = 0;
 keyboard.config.autoDelayMs = 15;
 
@@ -13,13 +17,95 @@ let cachedBattery = { batteryPercent: null, isCharging: false };
 let batteryRefreshInFlight = false;
 let prevCpuSnapshot = null;
 
+// Windows persistent Win32 user32.dll bridge (avoids nut-js Node 24 ABI/DPI glitches)
+let win32Proc = null;
+let win32Interactive = true;
+
+function ensureWin32Bridge() {
+  if (process.platform !== 'win32') return Promise.resolve();
+  if (win32Proc && !win32Proc.killed) return Promise.resolve();
+
+  return new Promise((resolve) => {
+    const scriptPath = path.join(__dirname, 'win32Bridge.ps1');
+    const child = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', scriptPath],
+      { stdio: ['pipe', 'pipe', 'pipe'] }
+    );
+    win32Proc = child;
+
+    let resolved = false;
+    let buf = '';
+    child.stdout.on('data', (chunk) => {
+      buf += chunk.toString();
+      const lines = buf.split(/\r?\n/);
+      buf = lines.pop() || '';
+      for (const line of lines) {
+        if (line.startsWith('READY ')) {
+          const [, w, h, interactive] = line.split(' ');
+          cachedScreenWidth = Number(w) || cachedScreenWidth;
+          cachedScreenHeight = Number(h) || cachedScreenHeight;
+          win32Interactive = interactive === 'True';
+          if (!win32Interactive) {
+            console.warn(
+              '\n[WARNING] Laptop Helper is running inside a non-interactive background session!\n' +
+                'Windows blocks cursor/keyboard/lock from background sandboxes.\n' +
+                'Double-click "Start-Laptop-Helper.cmd" (or run from your own Windows PowerShell) for live control.\n'
+            );
+          }
+          if (!resolved) {
+            resolved = true;
+            resolve();
+          }
+        }
+      }
+    });
+
+    child.stderr.on('data', (d) => {
+      const msg = d.toString().trim();
+      if (msg) console.error('[Win32 Bridge]', msg);
+    });
+
+    child.on('exit', () => {
+      win32Proc = null;
+      if (!resolved) {
+        resolved = true;
+        resolve();
+      }
+    });
+
+    setTimeout(() => {
+      if (!resolved) {
+        resolved = true;
+        resolve();
+      }
+    }, 5000);
+  });
+}
+
+function sendWin32Command(cmdLine) {
+  if (win32Proc && win32Proc.stdin.writable) {
+    win32Proc.stdin.write(`${cmdLine}\n`);
+    return true;
+  }
+  return false;
+}
+
 export async function refreshScreenBounds() {
+  if (process.platform === 'win32') {
+    await ensureWin32Bridge();
+    return;
+  }
   try {
     cachedScreenWidth = await screen.width();
     cachedScreenHeight = await screen.height();
   } catch {
     // Keep sensible defaults if display temporarily unavailable
   }
+}
+
+export function isInteractiveSession() {
+  return process.platform !== 'win32' || win32Interactive;
 }
 
 function computeFastCpuLoad() {
@@ -65,10 +151,11 @@ export async function refreshBatteryAsync() {
   return cachedBattery;
 }
 
-/**
- * Moves the OS cursor by relative (dx, dy) pixels, clamped inside screen bounds.
- */
 export async function moveMouseRelative(dx, dy) {
+  if (process.platform === 'win32') {
+    sendWin32Command(`M ${Math.round(dx)} ${Math.round(dy)}`);
+    return;
+  }
   const pos = await mouse.getPosition();
   const nextX = Math.max(0, Math.min(cachedScreenWidth - 1, Math.round(pos.x + dx)));
   const nextY = Math.max(0, Math.min(cachedScreenHeight - 1, Math.round(pos.y + dy)));
@@ -76,6 +163,11 @@ export async function moveMouseRelative(dx, dy) {
 }
 
 export async function clickMouse(button = 'left') {
+  if (process.platform === 'win32') {
+    const safeBtn = ['left', 'right', 'double'].includes(button) ? button : 'left';
+    sendWin32Command(`C ${safeBtn}`);
+    return;
+  }
   if (button === 'right') {
     await mouse.rightClick();
   } else if (button === 'double') {
@@ -86,6 +178,10 @@ export async function clickMouse(button = 'left') {
 }
 
 export async function scrollMouse(dy) {
+  if (process.platform === 'win32') {
+    sendWin32Command(`S ${Math.round(dy)}`);
+    return;
+  }
   const steps = Math.max(1, Math.min(12, Math.round(Math.abs(dy) / 10) || 1));
   if (dy > 0) {
     await mouse.scrollUp(steps);
@@ -95,11 +191,25 @@ export async function scrollMouse(dy) {
 }
 
 export async function performOsAction(action) {
+  if (process.platform === 'win32') {
+    const allowed = new Set([
+      'lock',
+      'slide_next',
+      'slide_prev',
+      'slide_start',
+      'slide_exit',
+      'vol_up',
+      'vol_down',
+      'vol_mute',
+      'play_pause'
+    ]);
+    if (!allowed.has(action)) return false;
+    return sendWin32Command(`K ${action}`);
+  }
+
   switch (action) {
     case 'lock':
-      if (process.platform === 'win32') {
-        execFile('rundll32.exe', ['user32.dll,LockWorkStation']);
-      } else if (process.platform === 'darwin') {
+      if (process.platform === 'darwin') {
         execFile('pmset', ['displaysleepnow']);
       } else {
         execFile('loginctl', ['lock-session']);
@@ -162,6 +272,7 @@ export function collectFastTelemetry() {
     memTotalGb: (totalMem / 1024 ** 3).toFixed(1),
     batteryPercent: cachedBattery.batteryPercent,
     isCharging: cachedBattery.isCharging,
-    screen: `${cachedScreenWidth}x${cachedScreenHeight}`
+    screen: `${cachedScreenWidth}x${cachedScreenHeight}`,
+    interactiveDesktop: isInteractiveSession()
   };
 }
