@@ -351,7 +351,7 @@ export function CameraStudioCard({
             <span>
               Mode: {transport === 'relay' ? 'Relay Fallback 🔒 (NAT safe)' : 'Direct WebRTC P2P ⚡'}
             </span>
-            <span>Supports 144p – 4K UHD</span>
+            <span>Front &amp; Back Cam · 144p–4K UHD</span>
           </div>
         </div>
 

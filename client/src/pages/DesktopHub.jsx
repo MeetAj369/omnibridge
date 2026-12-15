@@ -28,6 +28,7 @@ import { TelemetryPanel } from '../components/TelemetryPanel';
 import { CapabilityMatrix } from '../components/CapabilityMatrix';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { SetupGuideModal } from '../components/SetupGuideModal';
+import { FeatureShowcaseModal } from '../components/FeatureShowcaseModal';
 import { FileDropCard } from '../components/FileDropCard';
 import { CameraStudioCard } from '../components/CameraStudioCard';
 import { BenchmarksModal } from '../components/BenchmarksModal';
@@ -89,6 +90,7 @@ export function DesktopHub({
   const [clipInput, setClipInput] = useState('');
   const [copiedClip, setCopiedClip] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [featuresOpen, setFeaturesOpen] = useState(false);
   const [benchmarksOpen, setBenchmarksOpen] = useState(false);
   const [viewFilter, setViewFilter] = useState('all');
 
@@ -200,6 +202,11 @@ export function DesktopHub({
         hostOnline={hostOnline}
       />
 
+      <FeatureShowcaseModal
+        open={featuresOpen}
+        onClose={() => setFeaturesOpen(false)}
+      />
+
       <BenchmarksModal
         open={benchmarksOpen}
         onClose={() => setBenchmarksOpen(false)}
@@ -209,8 +216,8 @@ export function DesktopHub({
         mobileTelemetry={mobileTelemetry}
       />
 
-      {/* Branded Top Navigation Bar */}
-      <header className="border-b border-slate-200/90 dark:border-slate-800/80 bg-white/85 dark:bg-[#0b0e14]/88 backdrop-blur-md sticky top-0 z-20">
+      {/* Liquid Glass Top Navigation Bar */}
+      <header className="border-b border-white/40 dark:border-white/10 bg-white/60 dark:bg-[#090d16]/65 backdrop-blur-2xl sticky top-0 z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <img
@@ -222,10 +229,10 @@ export function DesktopHub({
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border font-medium ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border font-medium backdrop-blur-md ${
                 connected
-                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-                  : 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300'
+                  ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-amber-500/12 border-amber-500/30 text-amber-700 dark:text-amber-300'
               }`}
             >
               {connected ? (
@@ -237,17 +244,17 @@ export function DesktopHub({
             </span>
 
             {directActive && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border bg-amber-500/15 border-amber-500/35 text-amber-700 dark:text-amber-300 font-semibold">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border bg-amber-500/15 border-amber-500/35 text-amber-700 dark:text-amber-300 font-semibold backdrop-blur-md">
                 <Zap className="w-3 h-3" />
                 Fast Direct Mouse
               </span>
             )}
 
             <span
-              className={`hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border ${
+              className={`hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border backdrop-blur-md ${
                 dbConnected
                   ? 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300'
-                  : 'bg-white/80 dark:bg-slate-800/90 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                  : 'glass-pill text-slate-600 dark:text-slate-300'
               }`}
             >
               <Database className="w-3.5 h-3.5" />
@@ -255,8 +262,16 @@ export function DesktopHub({
             </span>
 
             <button
+              onClick={() => setFeaturesOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-pill hover:border-amber-500/50 text-slate-700 dark:text-slate-100 font-semibold cursor-pointer transition"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+              What It Does
+            </button>
+
+            <button
               onClick={() => setBenchmarksOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-medium cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-pill hover:border-amber-500/50 text-slate-700 dark:text-slate-200 font-medium cursor-pointer transition"
             >
               <Gauge className="w-3.5 h-3.5 text-amber-500" />
               Benchmarks
@@ -264,7 +279,7 @@ export function DesktopHub({
 
             <button
               onClick={() => setSetupOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 font-medium cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-pill hover:border-amber-500/50 text-slate-700 dark:text-slate-200 font-medium cursor-pointer transition"
             >
               <HelpCircle className="w-3.5 h-3.5 text-amber-500" />
               Setup Guide
@@ -272,7 +287,7 @@ export function DesktopHub({
 
             <button
               onClick={() => onSwitchToMobile(roomCode)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold cursor-pointer shadow-sm"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold cursor-pointer shadow-sm transition"
             >
               <Smartphone className="w-3.5 h-3.5" />
               Phone Remote
@@ -301,8 +316,37 @@ export function DesktopHub({
         </div>
       )}
 
-      {/* Simple 3-Step Onboarding Strip + Focus Tabs */}
+      {/* Liquid Glass Feature & Onboarding Strip */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-5 space-y-3">
+        <div className="glass-panel rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <div className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+              <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
+              Turn any phone into your PC&apos;s wireless mouse, keyboard, 4K camera &amp; file drop hub
+            </div>
+            <p className="text-[11px] text-slate-600 dark:text-slate-400">
+              Works across iPhone, Android, Windows &amp; Mac with private 6-digit rooms — zero phone app needed.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            {[
+              { label: 'Mouse & Keyboard', tab: 'controls' },
+              { label: 'Front/Back 4K Cam + PiP', tab: 'media' },
+              { label: '100MB All-Type Files', tab: 'media' },
+              { label: 'Full Overview →', modal: true }
+            ].map((chip) => (
+              <button
+                key={chip.label}
+                type="button"
+                onClick={() => (chip.modal ? setFeaturesOpen(true) : setViewFilter(chip.tab))}
+                className="px-2.5 py-1 rounded-full glass-pill hover:border-amber-500/50 text-slate-700 dark:text-slate-200 font-semibold cursor-pointer transition"
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="glass-panel rounded-2xl p-3.5 grid grid-cols-1 md:grid-cols-3 gap-3">
           <button
             type="button"

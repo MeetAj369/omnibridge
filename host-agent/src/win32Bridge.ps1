@@ -4,6 +4,20 @@ using System.Runtime.InteropServices;
 
 [StructLayout(LayoutKind.Sequential)]
 public struct OBP { public int X; public int Y; }
+[StructLayout(LayoutKind.Sequential)]
+public struct OB_MOUSEINPUT { public int dx; public int dy; public uint mouseData; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+[StructLayout(LayoutKind.Sequential)]
+public struct OB_KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+[StructLayout(LayoutKind.Sequential)]
+public struct OB_HARDWAREINPUT { public uint uMsg; public ushort wParamL; public ushort wParamH; }
+[StructLayout(LayoutKind.Explicit)]
+public struct OB_INPUTUNION {
+  [FieldOffset(0)] public OB_MOUSEINPUT mi;
+  [FieldOffset(0)] public OB_KEYBDINPUT ki;
+  [FieldOffset(0)] public OB_HARDWAREINPUT hi;
+}
+[StructLayout(LayoutKind.Sequential)]
+public struct OB_INPUT { public uint type; public OB_INPUTUNION u; }
 
 public class OmniWin32 {
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
@@ -12,6 +26,7 @@ public class OmniWin32 {
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int X, int Y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, int dx, int dy, int dwData, UIntPtr dwExtraInfo);
   [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+  [DllImport("user32.dll", SetLastError = true)] public static extern uint SendInput(uint nInputs, OB_INPUT[] pInputs, int cbSize);
   [DllImport("user32.dll")] public static extern bool LockWorkStation();
 
   public const uint MOUSEEVENTF_MOVE = 0x0001;
@@ -27,6 +42,31 @@ public class OmniWin32 {
     uint ext = extended ? KEYEVENTF_EXTENDEDKEY : 0;
     keybd_event(vk, 0, ext, UIntPtr.Zero);
     keybd_event(vk, 0, ext | KEYEVENTF_KEYUP, UIntPtr.Zero);
+  }
+
+  public static void TapCombo(byte modVk, byte keyVk, bool extended) {
+    uint ext = extended ? KEYEVENTF_EXTENDEDKEY : 0;
+    keybd_event(modVk, 0, 0, UIntPtr.Zero);
+    keybd_event(keyVk, 0, ext, UIntPtr.Zero);
+    keybd_event(keyVk, 0, ext | KEYEVENTF_KEYUP, UIntPtr.Zero);
+    keybd_event(modVk, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
+  }
+
+  public static void SendText(string s) {
+    if (string.IsNullOrEmpty(s)) return;
+    int sz = Marshal.SizeOf(typeof(OB_INPUT));
+    foreach (char ch in s) {
+      if (ch == (char)13) continue;
+      if (ch == (char)10) { TapKey(0x0D, false); continue; }
+      OB_INPUT[] arr = new OB_INPUT[2];
+      arr[0].type = 1;
+      arr[0].u.ki.wScan = (ushort)ch;
+      arr[0].u.ki.dwFlags = 0x0004;
+      arr[1].type = 1;
+      arr[1].u.ki.wScan = (ushort)ch;
+      arr[1].u.ki.dwFlags = 0x0004 | 0x0002;
+      SendInput(2, arr, sz);
+    }
   }
 }
 "@
@@ -78,6 +118,34 @@ while ($true) {
     'S' {
       $delta = [int]$parts[1] * 30
       [OmniWin32]::mouse_event([OmniWin32]::MOUSEEVENTF_WHEEL, 0, 0, $delta, [UIntPtr]::Zero)
+    }
+    'T' {
+      if ($parts.Length -ge 2) {
+        try {
+          $txt = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($parts[1]))
+          [OmniWin32]::SendText($txt)
+        } catch {}
+      }
+    }
+    'P' {
+      $k = $parts[1]
+      switch ($k) {
+        'enter'        { [OmniWin32]::TapKey(0x0D, $false) }
+        'backspace'    { [OmniWin32]::TapKey(0x08, $false) }
+        'tab'          { [OmniWin32]::TapKey(0x09, $false) }
+        'esc'          { [OmniWin32]::TapKey(0x1B, $false) }
+        'space'        { [OmniWin32]::TapKey(0x20, $false) }
+        'left'         { [OmniWin32]::TapKey(0x25, $true) }
+        'up'           { [OmniWin32]::TapKey(0x26, $true) }
+        'right'        { [OmniWin32]::TapKey(0x27, $true) }
+        'down'         { [OmniWin32]::TapKey(0x28, $true) }
+        'select_all'   { [OmniWin32]::TapCombo(0x11, 0x41, $false) }
+        'copy'         { [OmniWin32]::TapCombo(0x11, 0x43, $false) }
+        'paste'        { [OmniWin32]::TapCombo(0x11, 0x56, $false) }
+        'new_tab'      { [OmniWin32]::TapCombo(0x11, 0x54, $false) }
+        'switch_app'   { [OmniWin32]::TapCombo(0x12, 0x09, $false) }
+        'show_desktop' { [OmniWin32]::TapCombo(0x5B, 0x44, $true) }
+      }
     }
     'K' {
       $act = $parts[1]

@@ -24,6 +24,24 @@ const ALLOWED_OS_ACTIONS = new Set([
   'slide_exit'
 ]);
 
+const ALLOWED_KEYBOARD_KEYS = new Set([
+  'enter',
+  'backspace',
+  'tab',
+  'esc',
+  'space',
+  'up',
+  'down',
+  'left',
+  'right',
+  'select_all',
+  'copy',
+  'paste',
+  'new_tab',
+  'switch_app',
+  'show_desktop'
+]);
+
 function generateRoomCode() {
   return crypto.randomBytes(3).toString('hex').toUpperCase();
 }
@@ -98,6 +116,9 @@ export function attachOmniHub(io) {
           break;
         case 'agent:mouse_scroll':
           wire = { t: 's', dy: payload.dy };
+          break;
+        case 'agent:keyboard':
+          wire = { t: 'k', text: payload.text, key: payload.key };
           break;
         case 'agent:os_action':
           wire = { t: 'a', action: payload.action };
@@ -361,6 +382,16 @@ export function attachOmniHub(io) {
       const dy = clamp(payload.dy, -120, 120);
       if (dy === 0) return;
       sendToAgent(agent, 'agent:mouse_scroll', { dy });
+    });
+
+    socket.on('spatial:keyboard', (payload = {}) => {
+      if (!joinedRoom) return;
+      const agent = getRoomHostAgent(joinedRoom);
+      if (!agent) return;
+      const key = typeof payload.key === 'string' && ALLOWED_KEYBOARD_KEYS.has(payload.key) ? payload.key : null;
+      const text = typeof payload.text === 'string' ? payload.text.slice(0, 400) : null;
+      if (!key && !text) return;
+      sendToAgent(agent, 'agent:keyboard', { key, text });
     });
 
     socket.on('spatial:gyro_pose', (pose = {}) => {

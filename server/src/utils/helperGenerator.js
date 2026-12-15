@@ -13,11 +13,27 @@ Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
 
+[StructLayout(LayoutKind.Sequential)]
+public struct OR_MOUSEINPUT { public int dx; public int dy; public uint mouseData; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+[StructLayout(LayoutKind.Sequential)]
+public struct OR_KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+[StructLayout(LayoutKind.Sequential)]
+public struct OR_HARDWAREINPUT { public uint uMsg; public ushort wParamL; public ushort wParamH; }
+[StructLayout(LayoutKind.Explicit)]
+public struct OR_INPUTUNION {
+  [FieldOffset(0)] public OR_MOUSEINPUT mi;
+  [FieldOffset(0)] public OR_KEYBDINPUT ki;
+  [FieldOffset(0)] public OR_HARDWAREINPUT hi;
+}
+[StructLayout(LayoutKind.Sequential)]
+public struct OR_INPUT { public uint type; public OR_INPUTUNION u; }
+
 public class OmniRemoteWin32 {
   [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern int GetSystemMetrics(int nIndex);
   [DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, int dx, int dy, int dwData, UIntPtr dwExtraInfo);
   [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+  [DllImport("user32.dll", SetLastError = true)] public static extern uint SendInput(uint nInputs, OR_INPUT[] pInputs, int cbSize);
   [DllImport("user32.dll")] public static extern bool LockWorkStation();
 
   public const uint MOVE = 0x0001;
@@ -33,6 +49,31 @@ public class OmniRemoteWin32 {
     uint f = ext ? EXT : 0;
     keybd_event(vk, 0, f, UIntPtr.Zero);
     keybd_event(vk, 0, f | KEYUP, UIntPtr.Zero);
+  }
+
+  public static void TapCombo(byte modVk, byte keyVk, bool ext) {
+    uint f = ext ? EXT : 0;
+    keybd_event(modVk, 0, 0, UIntPtr.Zero);
+    keybd_event(keyVk, 0, f, UIntPtr.Zero);
+    keybd_event(keyVk, 0, f | KEYUP, UIntPtr.Zero);
+    keybd_event(modVk, 0, KEYUP, UIntPtr.Zero);
+  }
+
+  public static void SendText(string s) {
+    if (string.IsNullOrEmpty(s)) return;
+    int sz = Marshal.SizeOf(typeof(OR_INPUT));
+    foreach (char ch in s) {
+      if (ch == (char)13) continue;
+      if (ch == (char)10) { TapKey(0x0D, false); continue; }
+      OR_INPUT[] arr = new OR_INPUT[2];
+      arr[0].type = 1;
+      arr[0].u.ki.wScan = (ushort)ch;
+      arr[0].u.ki.dwFlags = 0x0004;
+      arr[1].type = 1;
+      arr[1].u.ki.wScan = (ushort)ch;
+      arr[1].u.ki.dwFlags = 0x0004 | 0x0002;
+      SendInput(2, arr, sz);
+    }
   }
 }
 "@
@@ -129,6 +170,30 @@ while ($true) {
             's' {
               $delta = [int]$msg.dy * 18
               [OmniRemoteWin32]::mouse_event([OmniRemoteWin32]::WHEEL, 0, 0, $delta, [UIntPtr]::Zero)
+            }
+            'k' {
+              if ($msg.key) {
+                switch ($msg.key) {
+                  'enter'        { [OmniRemoteWin32]::TapKey(0x0D, $false) }
+                  'backspace'    { [OmniRemoteWin32]::TapKey(0x08, $false) }
+                  'tab'          { [OmniRemoteWin32]::TapKey(0x09, $false) }
+                  'esc'          { [OmniRemoteWin32]::TapKey(0x1B, $false) }
+                  'space'        { [OmniRemoteWin32]::TapKey(0x20, $false) }
+                  'left'         { [OmniRemoteWin32]::TapKey(0x25, $true) }
+                  'up'           { [OmniRemoteWin32]::TapKey(0x26, $true) }
+                  'right'        { [OmniRemoteWin32]::TapKey(0x27, $true) }
+                  'down'         { [OmniRemoteWin32]::TapKey(0x28, $true) }
+                  'select_all'   { [OmniRemoteWin32]::TapCombo(0x11, 0x41, $false) }
+                  'copy'         { [OmniRemoteWin32]::TapCombo(0x11, 0x43, $false) }
+                  'paste'        { [OmniRemoteWin32]::TapCombo(0x11, 0x56, $false) }
+                  'new_tab'      { [OmniRemoteWin32]::TapCombo(0x11, 0x54, $false) }
+                  'switch_app'   { [OmniRemoteWin32]::TapCombo(0x12, 0x09, $false) }
+                  'show_desktop' { [OmniRemoteWin32]::TapCombo(0x5B, 0x44, $true) }
+                }
+              }
+              if ($msg.text) {
+                [OmniRemoteWin32]::SendText([string]$msg.text)
+              }
             }
             'a' {
               switch ($msg.action) {

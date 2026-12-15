@@ -12,6 +12,7 @@ import {
   refreshBatteryAsync,
   refreshScreenBounds,
   scrollMouse,
+  sendKeyboardInput,
   setOsClipboard
 } from './osBridge.js';
 
@@ -107,6 +108,9 @@ function startLocalDirectBridge() {
         else if (msg.t === 'c') dispatchMouseClick(msg.b);
         else if (msg.t === 'd') dispatchMouseDrag(msg.state);
         else if (msg.t === 's') dispatchMouseScroll(msg.dy);
+        else if (msg.t === 'k') {
+          await sendKeyboardInput({ text: msg.text, key: msg.key });
+        }
         else if (msg.t === 'a' && typeof msg.action === 'string') {
           await performOsAction(msg.action);
         }
@@ -182,6 +186,12 @@ async function startHostAgent() {
 
   socket.on('agent:mouse_drag', ({ state }) => {
     dispatchMouseDrag(state);
+  });
+
+  socket.on('agent:keyboard', async ({ text, key }) => {
+    try {
+      await sendKeyboardInput({ text, key });
+    } catch {}
   });
 
   socket.on('agent:os_action', async ({ action }) => {

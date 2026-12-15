@@ -9,6 +9,7 @@ import {
   Copy,
   FileUp,
   Info,
+  Keyboard,
   Loader2,
   Lock,
   Monitor,
@@ -62,6 +63,8 @@ export function MobileRemote({
   );
   const [clutchActive, setClutchActive] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [kbOpen, setKbOpen] = useState(false);
+  const [kbLiveText, setKbLiveText] = useState('');
   const [clipDraft, setClipDraft] = useState('');
   const [copiedClip, setCopiedClip] = useState(false);
   const [actionFeedback, setActionFeedback] = useState('');
@@ -317,6 +320,29 @@ export function MobileRemote({
       socketRef.current?.emit('spatial:mouse_drag', { state });
     }
     flashMessage(next ? 'Drag Lock ON — slide finger to drag' : 'Released mouse button');
+  }
+
+  function sendKeyInput({ text = null, key = null }) {
+    if (!text && !key) return;
+    if (!sendDirect({ t: 'k', text, key })) {
+      socketRef.current?.emit('spatial:keyboard', { text, key });
+    }
+  }
+
+  function onLiveKeyboardChange(e) {
+    const nextVal = e.target.value;
+    const prev = kbLiveText;
+    if (nextVal.startsWith(prev) && nextVal.length > prev.length) {
+      sendKeyInput({ text: nextVal.slice(prev.length) });
+    } else if (prev.startsWith(nextVal) && prev.length > nextVal.length) {
+      const diff = prev.length - nextVal.length;
+      for (let i = 0; i < Math.min(diff, 25); i++) {
+        sendKeyInput({ key: 'backspace' });
+      }
+    } else if (nextVal) {
+      sendKeyInput({ text: nextVal });
+    }
+    setKbLiveText(nextVal.slice(-80));
   }
 
   function sendOsAction(action, label) {
@@ -656,6 +682,103 @@ export function MobileRemote({
               </button>
             </div>
 
+            {/* Collapsible Remote Keyboard & Shortcuts */}
+            <div className="glass-panel rounded-2xl p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setKbOpen((v) => !v)}
+                  className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer"
+                >
+                  <Keyboard className="w-4 h-4 text-amber-500" />
+                  Remote Keyboard
+                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                    {kbOpen ? 'Hide' : 'Type & Shortcuts'}
+                  </span>
+                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => sendKeyInput({ key: 'backspace' })}
+                    className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-[10px] font-semibold"
+                    title="Backspace"
+                  >
+                    ⌫
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => sendKeyInput({ key: 'enter' })}
+                    className="px-2 py-1 rounded-lg bg-amber-500/20 border border-amber-500/35 text-amber-800 dark:text-amber-300 text-[10px] font-bold"
+                    title="Enter"
+                  >
+                    ↵ Enter
+                  </button>
+                </div>
+              </div>
+
+              {kbOpen && (
+                <div className="space-y-2 pt-1">
+                  <input
+                    type="text"
+                    value={kbLiveText}
+                    onChange={onLiveKeyboardChange}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        sendKeyInput({ key: 'enter' });
+                        setKbLiveText('');
+                      } else if (e.key === 'Backspace' && kbLiveText === '') {
+                        sendKeyInput({ key: 'backspace' });
+                      }
+                    }}
+                    placeholder="Type here — streams straight to PC cursor..."
+                    className="w-full rounded-xl bg-white/80 dark:bg-slate-950/80 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs focus:outline-none focus:border-amber-500"
+                  />
+
+                  <div className="grid grid-cols-5 gap-1 text-[10px] font-semibold">
+                    {[
+                      { label: '⌫ Back', key: 'backspace' },
+                      { label: 'Space', key: 'space' },
+                      { label: 'Tab', key: 'tab' },
+                      { label: 'Esc', key: 'esc' },
+                      { label: '↵ Enter', key: 'enter' }
+                    ].map((btn) => (
+                      <button
+                        key={btn.key}
+                        type="button"
+                        onClick={() => sendKeyInput({ key: btn.key })}
+                        className="py-2 rounded-lg bg-slate-100 dark:bg-slate-900 active:bg-amber-500/20 border border-slate-300 dark:border-slate-700"
+                      >
+                        {btn.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-1 text-[10px] font-semibold">
+                    {[
+                      { label: '←', key: 'left' },
+                      { label: '↑', key: 'up' },
+                      { label: '↓', key: 'down' },
+                      { label: '→', key: 'right' },
+                      { label: 'Ctrl+A', key: 'select_all' },
+                      { label: 'Ctrl+C', key: 'copy' },
+                      { label: 'Ctrl+V', key: 'paste' },
+                      { label: 'Alt+Tab', key: 'switch_app' }
+                    ].map((btn) => (
+                      <button
+                        key={btn.key}
+                        type="button"
+                        onClick={() => sendKeyInput({ key: btn.key })}
+                        className="py-1.5 rounded-lg bg-slate-100/80 dark:bg-slate-900/80 active:bg-amber-500/20 border border-slate-300 dark:border-slate-700"
+                      >
+                        {btn.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="glass-panel rounded-2xl p-3.5 space-y-2.5">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 text-xs font-bold">
@@ -959,13 +1082,22 @@ export function MobileRemote({
             )}
 
             {!camStreaming ? (
-              <button
-                onClick={() => startCamera('environment', qualityId)}
-                className="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm inline-flex items-center justify-center gap-2"
-              >
-                <Camera className="w-4 h-4" />
-                Start Wireless Camera
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => startCamera('environment', qualityId)}
+                  className="py-3.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs inline-flex items-center justify-center gap-1.5"
+                >
+                  <Camera className="w-4 h-4" />
+                  Start Back Cam
+                </button>
+                <button
+                  onClick={() => startCamera('user', qualityId)}
+                  className="py-3.5 px-3 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white font-bold text-xs inline-flex items-center justify-center gap-1.5 border border-slate-700"
+                >
+                  <Video className="w-4 h-4 text-amber-400" />
+                  Start Front Cam
+                </button>
+              </div>
             ) : (
               <div className="grid grid-cols-3 gap-2">
                 <button

@@ -257,6 +257,44 @@ export async function performOsAction(action) {
   }
 }
 
+export async function sendKeyboardInput({ text = null, key = null } = {}) {
+  if (process.platform === 'win32') {
+    if (key) sendWin32Command(`P ${key}`);
+    if (text) {
+      const b64 = Buffer.from(String(text).slice(0, 400), 'utf8').toString('base64');
+      sendWin32Command(`T ${b64}`);
+    }
+    return true;
+  }
+
+  if (key) {
+    const keyMap = {
+      enter: [Key.Return],
+      backspace: [Key.Backspace],
+      tab: [Key.Tab],
+      esc: [Key.Escape],
+      space: [Key.Space],
+      left: [Key.Left],
+      up: [Key.Up],
+      right: [Key.Right],
+      down: [Key.Down]
+    };
+    const comboMap = {
+      select_all: [process.platform === 'darwin' ? Key.LeftSuper : Key.LeftControl, Key.A],
+      copy: [process.platform === 'darwin' ? Key.LeftSuper : Key.LeftControl, Key.C],
+      paste: [process.platform === 'darwin' ? Key.LeftSuper : Key.LeftControl, Key.V],
+      new_tab: [process.platform === 'darwin' ? Key.LeftSuper : Key.LeftControl, Key.T],
+      switch_app: [Key.LeftAlt, Key.Tab]
+    };
+    if (keyMap[key]) await keyboard.type(...keyMap[key]);
+    else if (comboMap[key]) await keyboard.type(...comboMap[key]);
+  }
+  if (text) {
+    await keyboard.type(String(text).slice(0, 400));
+  }
+  return true;
+}
+
 export async function setOsClipboard(text) {
   await clipboard.setContent(String(text));
 }
