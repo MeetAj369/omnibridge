@@ -92,7 +92,26 @@ export function DesktopHub({
   const [setupOpen, setSetupOpen] = useState(false);
   const [featuresOpen, setFeaturesOpen] = useState(false);
   const [benchmarksOpen, setBenchmarksOpen] = useState(false);
-  const [viewFilter, setViewFilter] = useState('all');
+  const [viewFilter, setViewFilter] = useState(
+    () => sessionStorage.getItem('omnibridge_desktop_tab') || 'all'
+  );
+
+  function selectViewFilter(tabId) {
+    setViewFilter(tabId);
+    sessionStorage.setItem('omnibridge_desktop_tab', tabId);
+  }
+
+  useEffect(() => {
+    function onKeyDown(e) {
+      if (e.key === 'Escape') {
+        setSetupOpen(false);
+        setFeaturesOpen(false);
+        setBenchmarksOpen(false);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const { sendFile, sendFiles, queueCount, transferState, receivedFiles, sentFiles, errorMsg } = useFileTeleport(
     socketRef,
@@ -218,7 +237,7 @@ export function DesktopHub({
       />
 
       {/* Top Navigation Bar */}
-      <header className="border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#0d1017]/95 md:backdrop-blur-md sticky top-0 z-20">
+      <header className="border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#09090b] sticky top-0 z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <img
@@ -232,8 +251,8 @@ export function DesktopHub({
             <span
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border font-semibold ${
                 devicesPaired
-                  ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
-                  : 'bg-rose-500/12 border-rose-500/35 text-rose-700 dark:text-rose-300'
+                  ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-rose-500/10 border-rose-500/35 text-rose-700 dark:text-rose-300'
               }`}
             >
               {!connected ? (
@@ -261,44 +280,33 @@ export function DesktopHub({
               </span>
             )}
 
-            <span
-              className={`hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border ${
-                dbConnected
-                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-                  : 'glass-pill text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              <Database className="w-3.5 h-3.5" />
-              {dbConnected ? 'Cloud Synced' : 'Live Session'}
-            </span>
-
             <button
               onClick={() => setFeaturesOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-pill hover:border-amber-500/50 text-slate-700 dark:text-slate-100 font-semibold cursor-pointer transition"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-pill hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 font-medium cursor-pointer transition"
             >
-              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+              <Sparkles className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
               Features
             </button>
 
             <button
               onClick={() => setBenchmarksOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-pill hover:border-amber-500/50 text-slate-700 dark:text-slate-200 font-medium cursor-pointer transition"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-pill hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 font-medium cursor-pointer transition"
             >
-              <Gauge className="w-3.5 h-3.5 text-amber-500" />
+              <Gauge className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
               Benchmarks
             </button>
 
             <button
               onClick={() => setSetupOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-pill hover:border-amber-500/50 text-slate-700 dark:text-slate-200 font-medium cursor-pointer transition"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-pill hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 font-medium cursor-pointer transition"
             >
-              <HelpCircle className="w-3.5 h-3.5 text-amber-500" />
+              <HelpCircle className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
               Setup Guide
             </button>
 
             <button
               onClick={() => onSwitchToMobile(roomCode)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold cursor-pointer shadow-sm transition"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-950 font-semibold cursor-pointer transition"
             >
               <Smartphone className="w-3.5 h-3.5" />
               Phone Remote
@@ -327,37 +335,9 @@ export function DesktopHub({
         </div>
       )}
 
-      {/* Overview & Setup Strip */}
+      {/* Setup Checklist & View Tabs */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-5 space-y-3">
-        <div className="glass-panel rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-0.5">
-            <div className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Remote mouse, keyboard, camera and file transfer for your computer
-            </div>
-            <p className="text-[11px] text-slate-600 dark:text-slate-400">
-              Works across iPhone, Android, Windows and Mac over QR pairing with no phone app install.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-            {[
-              { label: 'Mouse & Keyboard', tab: 'controls' },
-              { label: 'Front/Back 4K Cam + PiP', tab: 'media' },
-              { label: '100 MB File Drop', tab: 'media' },
-              { label: 'Overview', modal: true }
-            ].map((chip) => (
-              <button
-                key={chip.label}
-                type="button"
-                onClick={() => (chip.modal ? setFeaturesOpen(true) : setViewFilter(chip.tab))}
-                className="px-2.5 py-1 rounded-full glass-pill hover:border-amber-500/50 text-slate-700 dark:text-slate-200 font-medium cursor-pointer transition"
-              >
-                {chip.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="glass-panel rounded-2xl p-3.5 grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="glass-panel rounded-xl p-3.5 grid grid-cols-1 md:grid-cols-3 gap-3">
           <button
             type="button"
             onClick={() => setSetupOpen(true)}
@@ -424,11 +404,11 @@ export function DesktopHub({
           {VIEW_TABS.map((tab) => (
             <button
               key={tab.id}
-              onClick={() => setViewFilter(tab.id)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
+              onClick={() => selectViewFilter(tab.id)}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer ${
                 viewFilter === tab.id
-                  ? 'bg-amber-500 border-amber-500 text-slate-950 shadow-sm'
-                  : 'bg-white/80 dark:bg-slate-900/70 border-slate-300 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  ? 'bg-zinc-900 border-zinc-900 text-white dark:bg-zinc-100 dark:border-zinc-100 dark:text-zinc-950'
+                  : 'glass-pill text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
               }`}
             >
               {tab.label}

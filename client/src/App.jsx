@@ -1,15 +1,31 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DesktopHub } from './pages/DesktopHub';
 import { MobileRemote } from './pages/MobileRemote';
 import { useOmniSocket } from './hooks/useOmniSocket';
 import { useTheme } from './components/ThemeToggle';
 
-export default function App() {
+function readRouteFromLocation() {
   const params = new URLSearchParams(window.location.search);
   const pairParam = (params.get('pair') || '').trim().toUpperCase();
+  const viewParam = (params.get('view') || '').trim().toLowerCase();
+  const storedMobileCode = (sessionStorage.getItem('omnibridge_mobile_code') || '').trim().toUpperCase();
 
-  const [mode, setMode] = useState(() => (pairParam ? 'mobile' : 'desktop'));
-  const [manualCode, setManualCode] = useState(pairParam);
+  if (pairParam || viewParam === 'remote') {
+    return {
+      mode: 'mobile',
+      code: pairParam || storedMobileCode
+    };
+  }
+  return {
+    mode: 'desktop',
+    code: ''
+  };
+}
+
+export default function App() {
+  const initialRoute = readRouteFromLocation();
+  const [mode, setMode] = useState(initialRoute.mode);
+  const [manualCode, setManualCode] = useState(initialRoute.code);
 
   const { theme, toggleTheme } = useTheme();
   const {
@@ -25,6 +41,37 @@ export default function App() {
     activeAlert
   } = useOmniSocket();
 
+  // Sync React state with browser Back / Forward buttons cleanly
+  useEffect(() => {
+    function handlePopState() {
+      const next = readRouteFromLocation();
+      setMode(next.mode);
+      if (next.code) setManualCode(next.code);
+    }
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  function navigateToMobile(code) {
+    const clean = String(code || manualCode || '').trim().toUpperCase();
+    if (clean) {
+      setManualCode(clean);
+      sessionStorage.setItem('omnibridge_mobile_code', clean);
+    }
+    setMode('mobile');
+    const targetUrl = clean ? `/?pair=${encodeURIComponent(clean)}` : '/?view=remote';
+    if (window.location.pathname + window.location.search !== targetUrl) {
+      window.history.pushState({ mode: 'mobile', code: clean }, '', targetUrl);
+    }
+  }
+
+  function navigateToDesktop() {
+    setMode('desktop');
+    if (window.location.pathname + window.location.search !== '/') {
+      window.history.pushState({ mode: 'desktop' }, '', '/');
+    }
+  }
+
   if (mode === 'mobile') {
     return (
       <MobileRemote
@@ -36,7 +83,7 @@ export default function App() {
         snapshot={snapshot}
         theme={theme}
         onToggleTheme={toggleTheme}
-        onSwitchToDesktop={() => setMode('desktop')}
+        onSwitchToDesktop={navigateToDesktop}
       />
     );
   }
@@ -55,10 +102,7 @@ export default function App() {
       activeAlert={activeAlert}
       theme={theme}
       onToggleTheme={toggleTheme}
-      onSwitchToMobile={(code) => {
-        if (code) setManualCode(code);
-        setMode('mobile');
-      }}
+      onSwitchToMobile={navigateToMobile}
     />
   );
 }

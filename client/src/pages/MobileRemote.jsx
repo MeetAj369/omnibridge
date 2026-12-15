@@ -52,10 +52,19 @@ export function MobileRemote({
   onSwitchToDesktop
 }) {
   const [profile] = useState(() => detectDeviceProfile());
-  const [codeInput, setCodeInput] = useState(initialCode || '');
+  const [codeInput, setCodeInput] = useState(
+    () => initialCode || sessionStorage.getItem('omnibridge_mobile_code') || ''
+  );
   const [joinedCode, setJoinedCode] = useState('');
   const [joinError, setJoinError] = useState('');
-  const [activeTab, setActiveTab] = useState('control');
+  const [activeTab, setActiveTab] = useState(
+    () => sessionStorage.getItem('omnibridge_mobile_tab') || 'control'
+  );
+
+  function selectTab(tab) {
+    setActiveTab(tab);
+    sessionStorage.setItem('omnibridge_mobile_tab', tab);
+  }
   const [sensitivity, setSensitivity] = useState(2.4);
   const [gyroSensitivity, setGyroSensitivity] = useState(20);
   const [gyroReady, setGyroReady] = useState(
@@ -230,7 +239,12 @@ export function MobileRemote({
       (res) => {
         if (res?.ok) {
           setJoinedCode(res.code);
+          sessionStorage.setItem('omnibridge_mobile_code', res.code);
           setJoinError('');
+          const nextUrl = `/?pair=${encodeURIComponent(res.code)}`;
+          if (window.location.pathname + window.location.search !== nextUrl) {
+            window.history.replaceState({ mode: 'mobile', code: res.code }, '', nextUrl);
+          }
         } else {
           setJoinError(res?.error || 'Could not pair with that code. Check and try again.');
         }
@@ -239,8 +253,8 @@ export function MobileRemote({
   }
 
   useEffect(() => {
-    const activeCode = joinedCode || initialCode;
-    if (connected && activeCode) {
+    const activeCode = joinedCode || initialCode || codeInput;
+    if (connected && activeCode && activeCode.trim().length >= 6) {
       joinRoom(activeCode);
     }
   }, [connected, initialCode]);
@@ -579,7 +593,7 @@ export function MobileRemote({
   return (
     <div className="min-h-screen app-bg text-slate-900 dark:text-slate-100 flex flex-col select-none">
       {/* Top Remote Bar (safe-area padded for iPhone & Android cutouts) */}
-      <header className="px-4 pb-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121620] flex items-center justify-between gap-2">
+      <header className="px-4 pb-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111113] flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <img
             src={theme === 'dark' ? '/brand/emblem-dark.png?v=3' : '/brand/emblem-light.png?v=3'}
@@ -1212,38 +1226,38 @@ export function MobileRemote({
       )}
 
       {/* Bottom Tab Navigation (safe-area padded for iPhone home indicator) */}
-      <nav className="border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#0b0e14]/95 grid grid-cols-4 text-[10px] font-semibold pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <nav className="border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111113] grid grid-cols-4 text-[10px] font-semibold pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <button
-          onClick={() => setActiveTab('control')}
+          onClick={() => selectTab('control')}
           className={`py-3 flex flex-col items-center gap-1 ${
-            activeTab === 'control' ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'
+            activeTab === 'control' ? 'text-amber-600 dark:text-amber-400' : 'text-zinc-500 dark:text-zinc-400'
           }`}
         >
           <MousePointer2 className="w-4 h-4" />
           Mouse
         </button>
         <button
-          onClick={() => setActiveTab('deck')}
+          onClick={() => selectTab('deck')}
           className={`py-3 flex flex-col items-center gap-1 ${
-            activeTab === 'deck' ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'
+            activeTab === 'deck' ? 'text-amber-600 dark:text-amber-400' : 'text-zinc-500 dark:text-zinc-400'
           }`}
         >
           <Presentation className="w-4 h-4" />
           Slides/Lock
         </button>
         <button
-          onClick={() => setActiveTab('share')}
+          onClick={() => selectTab('share')}
           className={`py-3 flex flex-col items-center gap-1 ${
-            activeTab === 'share' ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'
+            activeTab === 'share' ? 'text-amber-600 dark:text-amber-400' : 'text-zinc-500 dark:text-zinc-400'
           }`}
         >
           <FileUp className="w-4 h-4" />
           Files/Clip
         </button>
         <button
-          onClick={() => setActiveTab('camera')}
+          onClick={() => selectTab('camera')}
           className={`py-3 flex flex-col items-center gap-1 ${
-            activeTab === 'camera' ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400'
+            activeTab === 'camera' ? 'text-amber-600 dark:text-amber-400' : 'text-zinc-500 dark:text-zinc-400'
           }`}
         >
           <Video className="w-4 h-4" />
