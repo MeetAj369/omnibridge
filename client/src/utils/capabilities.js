@@ -53,7 +53,7 @@ export function detectDeviceProfile() {
 }
 
 export function getOrCreateDeviceId(prefix = 'dev') {
-  const storageKey = 'omnibridge_device_id';
+  const storageKey = `omnibridge_device_id_${prefix}`;
   let existing = localStorage.getItem(storageKey);
   if (!existing) {
     existing = `${prefix}-${Math.random().toString(36).slice(2, 8)}-${Date.now().toString(36).slice(-4)}`;
