@@ -9,6 +9,7 @@ export function buildWindowsHelperCmd({ wsUrl, roomCode }) {
   const psScript = `$ErrorActionPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName Microsoft.VisualBasic
 Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
@@ -91,25 +92,48 @@ function Send-WsJson($ws, $obj) {
   $ws.SendAsync($seg, [System.Net.WebSockets.WebSocketMessageType]::Text, $true, [System.Threading.CancellationToken]::None).Wait()
 }
 
-function Get-QuickTelemetry {
-  $os = Get-CimInstance Win32_OperatingSystem
-  $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
-  $bat = Get-CimInstance Win32_Battery | Select-Object -First 1
-  $totalGb = [Math]::Round($os.TotalVisibleMemorySize / 1MB, 1)
-  $freeGb = [Math]::Round($os.FreePhysicalMemory / 1MB, 1)
+$script:cpuModel = 'Windows CPU'
+$script:lastBatPct = $null
+$script:lastBatChg = $false
+$script:lastCpuLoad = 0
+$script:lastHeavyPoll = (Get-Date).AddMinutes(-5)
+$script:compInfo = New-Object Microsoft.VisualBasic.Devices.ComputerInfo
+$script:cpuCounter = $null
+try {
+  $cpuObj = Get-CimInstance Win32_Processor | Select-Object -First 1
+  if ($cpuObj.Name) { $script:cpuModel = ($cpuObj.Name -replace '\\s+', ' ').Trim() }
+  $script:cpuCounter = New-Object System.Diagnostics.PerformanceCounter('Processor', '% Processor Time', '_Total')
+  $null = $script:cpuCounter.NextValue()
+} catch {}
+
+function Get-QuickTelemetry($allowSlowQuery) {
+  $totalGb = [Math]::Round($script:compInfo.TotalPhysicalMemory / 1GB, 1)
+  $freeGb = [Math]::Round($script:compInfo.AvailablePhysicalMemory / 1GB, 1)
   $usedGb = [Math]::Round($totalGb - $freeGb, 1)
   $memPct = if ($totalGb -gt 0) { [Math]::Round(($usedGb / $totalGb) * 100) } else { 0 }
-  $load = if ($null -ne $cpu.LoadPercentage) { [int]$cpu.LoadPercentage } else { 0 }
+  if ($script:cpuCounter) {
+    try { $script:lastCpuLoad = [Math]::Round($script:cpuCounter.NextValue()) } catch {}
+  }
+  if ($allowSlowQuery -and (((Get-Date) - $script:lastHeavyPoll).TotalSeconds -ge 30)) {
+    $script:lastHeavyPoll = Get-Date
+    try {
+      $bat = Get-CimInstance Win32_Battery | Select-Object -First 1
+      if ($bat) {
+        $script:lastBatPct = [int]$bat.EstimatedChargeRemaining
+        $script:lastBatChg = ($bat.BatteryStatus -eq 2)
+      }
+    } catch {}
+  }
   return @{
     hostname = $hostName
     platform = 'win32'
-    cpuModel = ($cpu.Name -replace '\\s+', ' ').Trim()
-    cpuLoad = $load
+    cpuModel = $script:cpuModel
+    cpuLoad = $script:lastCpuLoad
     memPercent = $memPct
     memUsedGb = "$usedGb"
     memTotalGb = "$totalGb"
-    batteryPercent = if ($bat) { [int]$bat.EstimatedChargeRemaining } else { $null }
-    isCharging = if ($bat -and ($bat.BatteryStatus -eq 2)) { $true } else { $false }
+    batteryPercent = $script:lastBatPct
+    isCharging = $script:lastBatChg
     screen = "$($sw)x$($sh)"
     interactiveDesktop = $true
   }
@@ -126,19 +150,22 @@ while ($true) {
   $ws = New-Object System.Net.WebSockets.ClientWebSocket
   try {
     $ws.ConnectAsync($wsUri, [System.Threading.CancellationToken]::None).Wait()
-    Write-Host "[Connected] Paired to room ${safeCode} ($($sw)x$($sh)). Ready for phone control!" -ForegroundColor Green
-    $tele = Get-QuickTelemetry
+    Write-Host "[Connected] Paired to room ${safeCode} ($($sw)x$($sh)). Ready for control!" -ForegroundColor Green
+    $tele = Get-QuickTelemetry $true
     Send-WsJson $ws @{ type = 'register'; code = '${safeCode}'; name = $hostName; os = 'Windows'; telemetry = $tele }
 
-    $buf = New-Object byte[] 16384
+    $buf = New-Object byte[] 65536
     $lastTele = Get-Date
+    $lastMsgAt = (Get-Date).AddSeconds(-5)
     $recvTask = $ws.ReceiveAsync((New-Object System.ArraySegment[byte]($buf, 0, $buf.Length)), [System.Threading.CancellationToken]::None)
 
     while ($ws.State -eq [System.Net.WebSockets.WebSocketState]::Open) {
-      if ($recvTask.Wait(150)) {
-        $res = $recvTask.Result
-        if ($res.MessageType -eq [System.Net.WebSockets.WebSocketMessageType]::Close) { break }
-        $msgStr = [System.Text.Encoding]::UTF8.GetString($buf, 0, $res.Count)
+      if ($recvTask.Wait(20)) {
+        while ($recvTask.IsCompleted) {
+          $res = $recvTask.Result
+          if ($res.MessageType -eq [System.Net.WebSockets.WebSocketMessageType]::Close) { break }
+          $lastMsgAt = Get-Date
+          $msgStr = [System.Text.Encoding]::UTF8.GetString($buf, 0, $res.Count)
         try {
           $msg = $msgStr | ConvertFrom-Json
           switch ($msg.t) {
@@ -213,12 +240,16 @@ while ($true) {
             }
           }
         } catch {}
-        $recvTask = $ws.ReceiveAsync((New-Object System.ArraySegment[byte]($buf, 0, $buf.Length)), [System.Threading.CancellationToken]::None)
+          $recvTask = $ws.ReceiveAsync((New-Object System.ArraySegment[byte]($buf, 0, $buf.Length)), [System.Threading.CancellationToken]::None)
+          if ($ws.State -ne [System.Net.WebSockets.WebSocketState]::Open) { break }
+        }
+        if ($res.MessageType -eq [System.Net.WebSockets.WebSocketMessageType]::Close) { break }
       }
 
-      if (((Get-Date) - $lastTele).TotalSeconds -ge 4) {
+      $idleMs = ((Get-Date) - $lastMsgAt).TotalMilliseconds
+      if ((((Get-Date) - $lastTele).TotalSeconds -ge 6) -and ($idleMs -gt 450)) {
         $lastTele = Get-Date
-        Send-WsJson $ws @{ type = 'telemetry'; telemetry = (Get-QuickTelemetry) }
+        Send-WsJson $ws @{ type = 'telemetry'; telemetry = (Get-QuickTelemetry $true) }
       }
     }
   } catch {

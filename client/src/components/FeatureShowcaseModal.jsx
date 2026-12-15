@@ -81,9 +81,9 @@ export function FeatureShowcaseModal({ open, onClose }) {
               <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold">Why Use OmniBridge?</h2>
+              <h2 className="text-lg font-bold">Features &amp; Use Cases</h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Cross-OS continuity hub uniting iPhone, Android, Windows &amp; Mac — no cable or mobile app required.
+                Cross-device mouse, keyboard, camera, clipboard and file transfer between your phone and computer.
               </p>
             </div>
           </div>
@@ -101,7 +101,7 @@ export function FeatureShowcaseModal({ open, onClose }) {
             return (
               <div
                 key={item.title}
-                className="rounded-2xl bg-white/55 dark:bg-slate-900/55 border border-white/70 dark:border-white/10 p-4 space-y-2 backdrop-blur-md"
+                className="rounded-2xl bg-slate-50 dark:bg-slate-900/75 border border-slate-200 dark:border-slate-800 p-4 space-y-2"
               >
                 <div className="flex items-center gap-2.5">
                   <div className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${item.bg}`}>

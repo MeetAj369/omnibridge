@@ -120,7 +120,7 @@ export function MobileRemote({
   const mouseAccumRef = useRef({ dx: 0, dy: 0 });
 
   useEffect(() => {
-    const flushIntervalMs = directActive ? 12 : 24;
+    const flushIntervalMs = directActive ? 12 : 16;
     const timer = setInterval(() => {
       const accum = mouseAccumRef.current;
       const sendX = Math.trunc(accum.dx);
@@ -136,7 +136,7 @@ export function MobileRemote({
       if (!sendDirect({ t: 'm', dx: clampedX, dy: clampedY })) {
         const socket = socketRef.current;
         if (socket && socket.connected) {
-          socket.emit('spatial:mouse_move', { dx: clampedX, dy: clampedY });
+          socket.volatile.emit('spatial:mouse_move', { dx: clampedX, dy: clampedY });
         }
       }
     }, flushIntervalMs);
@@ -248,18 +248,22 @@ export function MobileRemote({
   useEffect(() => {
     if (!gyroReady || !joinedCode) return;
     let lastPoseSent = 0;
+    let lastOrientValidAt = 0;
+    let lastMotionAt = performance.now();
 
     function onOrientation(ev) {
       const socket = socketRef.current;
       if (!socket || !socket.connected) return;
-      const alpha = ev.alpha ?? 0;
-      const beta = ev.beta ?? 0;
+      if (ev.alpha == null || ev.beta == null) return;
+      lastOrientValidAt = performance.now();
+
+      const alpha = ev.alpha;
+      const beta = ev.beta;
       const gamma = ev.gamma ?? 0;
 
-      const now = performance.now();
-      if (now - lastPoseSent >= 45) {
-        lastPoseSent = now;
-        socket.emit('spatial:gyro_pose', {
+      if (lastOrientValidAt - lastPoseSent >= 45) {
+        lastPoseSent = lastOrientValidAt;
+        socket.volatile.emit('spatial:gyro_pose', {
           alpha,
           beta,
           gamma,
@@ -275,8 +279,27 @@ export function MobileRemote({
       }
     }
 
+    function onDeviceMotion(ev) {
+      const now = performance.now();
+      const dt = (now - lastMotionAt) / 1000;
+      lastMotionAt = now;
+      if (!clutchRef.current) return;
+      // Fallback for Android devices without compass (alpha === null)
+      if (now - lastOrientValidAt < 140) return;
+      const rr = ev.rotationRate;
+      if (!rr || (rr.alpha == null && rr.gamma == null)) return;
+      const { dx, dy } = gyroFilterRef.current.processRate(rr.gamma ?? rr.beta ?? 0, rr.alpha ?? 0, dt);
+      if (dx !== 0 || dy !== 0) {
+        queueMouseDelta(dx, dy);
+      }
+    }
+
     window.addEventListener('deviceorientation', onOrientation);
-    return () => window.removeEventListener('deviceorientation', onOrientation);
+    window.addEventListener('devicemotion', onDeviceMotion);
+    return () => {
+      window.removeEventListener('deviceorientation', onOrientation);
+      window.removeEventListener('devicemotion', onDeviceMotion);
+    };
   }, [gyroReady, joinedCode]);
 
   async function requestIosMotionPermission() {
@@ -329,20 +352,12 @@ export function MobileRemote({
     }
   }
 
-  function onLiveKeyboardChange(e) {
-    const nextVal = e.target.value;
-    const prev = kbLiveText;
-    if (nextVal.startsWith(prev) && nextVal.length > prev.length) {
-      sendKeyInput({ text: nextVal.slice(prev.length) });
-    } else if (prev.startsWith(nextVal) && prev.length > nextVal.length) {
-      const diff = prev.length - nextVal.length;
-      for (let i = 0; i < Math.min(diff, 25); i++) {
-        sendKeyInput({ key: 'backspace' });
-      }
-    } else if (nextVal) {
-      sendKeyInput({ text: nextVal });
-    }
-    setKbLiveText(nextVal.slice(-80));
+  function sendTypedPhrase(submitText) {
+    const val = typeof submitText === 'string' ? submitText : kbLiveText;
+    if (!val) return;
+    sendKeyInput({ text: val });
+    setKbLiveText('');
+    flashMessage('Typed on PC');
   }
 
   function sendOsAction(action, label) {
@@ -389,9 +404,13 @@ export function MobileRemote({
     if (!prev) return;
     if (!e.buttons && e.pointerType === 'mouse') return;
 
-    const rawDx = e.clientX - prev.x;
-    const rawDy = e.clientY - prev.y;
-    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const samples = e.nativeEvent?.getCoalescedEvents?.();
+    const lastSample = samples && samples.length > 0 ? samples[samples.length - 1] : e;
+    const curX = lastSample.clientX;
+    const curY = lastSample.clientY;
+    const rawDx = curX - prev.x;
+    const rawDy = curY - prev.y;
+    ptrs.set(e.pointerId, { x: curX, y: curY });
 
     const g = gestureRef.current;
 
@@ -409,7 +428,7 @@ export function MobileRemote({
       if (step !== 0) {
         g.scrollAccum -= step;
         if (!sendDirect({ t: 's', dy: step })) {
-          socketRef.current?.emit('spatial:mouse_scroll', { dy: step });
+          socketRef.current?.volatile.emit('spatial:mouse_scroll', { dy: step });
         }
       }
       return;
@@ -418,7 +437,7 @@ export function MobileRemote({
     // Prevent cursor jump after lifting 1 finger from a 2-finger gesture
     if (g.maxPointers > 1) return;
 
-    if (Math.hypot(e.clientX - g.startX, e.clientY - g.startY) > 4) {
+    if (Math.hypot(curX - g.startX, curY - g.startY) > 4) {
       g.moved = true;
     }
 
@@ -435,10 +454,12 @@ export function MobileRemote({
     if (ptrs.size === 0) {
       const g = gestureRef.current;
       const elapsed = performance.now() - g.startTime;
-      if (g.maxPointers === 2 && !g.twoFingerMoved && elapsed < 340) {
-        sendMouseClick('right');
-      } else if (g.maxPointers === 1 && !g.moved && elapsed < 240) {
-        sendMouseClick('left');
+      if (e.type !== 'pointercancel') {
+        if (g.maxPointers === 2 && !g.twoFingerMoved && elapsed < 340) {
+          sendMouseClick('right');
+        } else if (g.maxPointers === 1 && !g.moved && elapsed < 240) {
+          sendMouseClick('left');
+        }
       }
       g.maxPointers = 0;
     }
@@ -548,13 +569,17 @@ export function MobileRemote({
     );
   }
 
-  const hostOnline = snapshot.hostAgent?.connected;
+  const hostOnline = Boolean(snapshot.hostAgent?.connected);
+  const desktopOnline = (snapshot.devices || []).some(
+    (d) => d.role === 'desktop-hub' && d.online
+  );
+  const devicesPaired = connected && desktopOnline;
   const activePreset = getCameraPreset(qualityId);
 
   return (
     <div className="min-h-screen app-bg text-slate-900 dark:text-slate-100 flex flex-col select-none">
-      {/* Top Remote Bar (safe-area padded for iPhone notch / Dynamic Island) */}
-      <header className="px-4 pb-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] border-b border-slate-200 dark:border-slate-800/90 bg-white/90 dark:bg-[#0b0e14]/92 backdrop-blur flex items-center justify-between gap-2">
+      {/* Top Remote Bar (safe-area padded for iPhone & Android cutouts) */}
+      <header className="px-4 pb-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#121620] flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <img
             src={theme === 'dark' ? '/brand/emblem-dark.png?v=3' : '/brand/emblem-light.png?v=3'}
@@ -568,22 +593,28 @@ export function MobileRemote({
                 {joinedCode}
               </span>
             </div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              {hostOnline ? `Controlling: ${snapshot.hostAgent.name}` : 'Helper not started on laptop yet'}
+            <div
+              className={`text-[11px] font-medium truncate ${
+                hostOnline ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+              }`}
+            >
+              {hostOnline ? `Connected: ${snapshot.hostAgent.name}` : 'PC Helper not connected'}
             </div>
           </div>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
           <span
-            className={`text-[11px] font-mono inline-flex items-center gap-1 px-2 py-0.5 rounded-full ${
-              directActive
-                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 font-semibold'
-                : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+            className={`text-[11px] font-semibold inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border ${
+              devicesPaired
+                ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
+                : 'bg-rose-500/12 border-rose-500/35 text-rose-700 dark:text-rose-300'
             }`}
           >
-            {directActive ? <Zap className="w-3 h-3" /> : <Wifi className="w-3 h-3" />}
-            {directActive ? 'Direct' : rttMs != null ? `${rttMs}ms` : '--'}
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${devicesPaired ? 'bg-emerald-500' : 'bg-rose-500'}`}
+            />
+            {devicesPaired ? (directActive ? 'Direct' : rttMs != null ? `${rttMs}ms` : 'Connected') : 'Not Connected'}
           </span>
           <ThemeToggle theme={theme} onToggle={onToggleTheme} compact />
           <button
@@ -717,23 +748,38 @@ export function MobileRemote({
               </div>
 
               {kbOpen && (
-                <div className="space-y-2 pt-1">
-                  <input
-                    type="text"
-                    value={kbLiveText}
-                    onChange={onLiveKeyboardChange}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        sendKeyInput({ key: 'enter' });
-                        setKbLiveText('');
-                      } else if (e.key === 'Backspace' && kbLiveText === '') {
-                        sendKeyInput({ key: 'backspace' });
-                      }
-                    }}
-                    placeholder="Type here — streams straight to PC cursor..."
-                    className="w-full rounded-xl bg-white/80 dark:bg-slate-950/80 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs focus:outline-none focus:border-amber-500"
-                  />
+                <div className="space-y-2 pt-1 select-text">
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={kbLiveText}
+                      autoComplete="off"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      onChange={(e) => setKbLiveText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          if (kbLiveText.trim().length > 0) {
+                            sendTypedPhrase(kbLiveText);
+                          }
+                          sendKeyInput({ key: 'enter' });
+                        } else if (e.key === 'Backspace' && kbLiveText === '') {
+                          sendKeyInput({ key: 'backspace' });
+                        }
+                      }}
+                      placeholder="Type text for PC (Enter sends)..."
+                      className="flex-1 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 px-3 py-2 text-xs focus:outline-none focus:border-amber-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => sendTypedPhrase()}
+                      className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shrink-0"
+                    >
+                      Type
+                    </button>
+                  </div>
 
                   <div className="grid grid-cols-5 gap-1 text-[10px] font-semibold">
                     {[
@@ -1062,7 +1108,7 @@ export function MobileRemote({
               </div>
               <div className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center justify-between">
                 <span>
-                  Mode: {camTransport === 'relay' ? 'Relay Fallback 🔒' : 'WebRTC Direct ⚡'}
+                  Mode: {camTransport === 'relay' ? 'Relay Fallback' : 'WebRTC Direct'}
                 </span>
                 {camStreaming && camTransport !== 'relay' && (
                   <button

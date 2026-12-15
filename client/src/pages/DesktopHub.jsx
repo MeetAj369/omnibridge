@@ -181,6 +181,7 @@ export function DesktopHub({
   const phoneOnline = (snapshot.devices || []).some(
     (d) => d.role === 'mobile-remote' && d.online
   );
+  const devicesPaired = connected && phoneOnline;
 
   const showQr = viewFilter === 'all' || viewFilter === 'devices';
   const showCamera = viewFilter === 'all' || viewFilter === 'media';
@@ -216,8 +217,8 @@ export function DesktopHub({
         mobileTelemetry={mobileTelemetry}
       />
 
-      {/* Liquid Glass Top Navigation Bar */}
-      <header className="border-b border-white/40 dark:border-white/10 bg-white/60 dark:bg-[#090d16]/65 backdrop-blur-2xl sticky top-0 z-20">
+      {/* Top Navigation Bar */}
+      <header className="border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#0d1017]/95 md:backdrop-blur-md sticky top-0 z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <img
@@ -229,36 +230,46 @@ export function DesktopHub({
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border font-medium backdrop-blur-md ${
-                connected
-                  ? 'bg-emerald-500/12 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-                  : 'bg-amber-500/12 border-amber-500/30 text-amber-700 dark:text-amber-300'
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border font-semibold ${
+                devicesPaired
+                  ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-rose-500/12 border-rose-500/35 text-rose-700 dark:text-rose-300'
               }`}
             >
-              {connected ? (
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              ) : (
+              {!connected ? (
                 <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    devicesPaired ? 'bg-emerald-500' : 'bg-rose-500'
+                  }`}
+                />
               )}
-              {connected ? 'Connected' : 'Waking Server...'}
+              {!connected
+                ? 'Disconnected · Waking Server'
+                : devicesPaired
+                  ? hostOnline
+                    ? 'Connected · Phone & PC Ready'
+                    : 'Connected · Phone Paired'
+                  : 'Not Connected · Waiting for Phone'}
             </span>
 
             {directActive && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border bg-amber-500/15 border-amber-500/35 text-amber-700 dark:text-amber-300 font-semibold backdrop-blur-md">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-semibold">
                 <Zap className="w-3 h-3" />
-                Fast Direct Mouse
+                Direct P2P
               </span>
             )}
 
             <span
-              className={`hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border backdrop-blur-md ${
+              className={`hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border ${
                 dbConnected
-                  ? 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300'
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
                   : 'glass-pill text-slate-600 dark:text-slate-300'
               }`}
             >
               <Database className="w-3.5 h-3.5" />
-              {dbConnected ? 'Cloud Saved' : 'Live Session'}
+              {dbConnected ? 'Cloud Synced' : 'Live Session'}
             </span>
 
             <button
@@ -266,7 +277,7 @@ export function DesktopHub({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-pill hover:border-amber-500/50 text-slate-700 dark:text-slate-100 font-semibold cursor-pointer transition"
             >
               <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-              What It Does
+              Features
             </button>
 
             <button
@@ -316,30 +327,29 @@ export function DesktopHub({
         </div>
       )}
 
-      {/* Liquid Glass Feature & Onboarding Strip */}
+      {/* Overview & Setup Strip */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-5 space-y-3">
         <div className="glass-panel rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-0.5">
-            <div className="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
-              Turn any phone into your PC&apos;s wireless mouse, keyboard, 4K camera &amp; file drop hub
+            <div className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100">
+              Remote mouse, keyboard, camera and file transfer for your computer
             </div>
             <p className="text-[11px] text-slate-600 dark:text-slate-400">
-              Works across iPhone, Android, Windows &amp; Mac with private 6-digit rooms — zero phone app needed.
+              Works across iPhone, Android, Windows and Mac over QR pairing with no phone app install.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
             {[
               { label: 'Mouse & Keyboard', tab: 'controls' },
               { label: 'Front/Back 4K Cam + PiP', tab: 'media' },
-              { label: '100MB All-Type Files', tab: 'media' },
-              { label: 'Full Overview →', modal: true }
+              { label: '100 MB File Drop', tab: 'media' },
+              { label: 'Overview', modal: true }
             ].map((chip) => (
               <button
                 key={chip.label}
                 type="button"
                 onClick={() => (chip.modal ? setFeaturesOpen(true) : setViewFilter(chip.tab))}
-                className="px-2.5 py-1 rounded-full glass-pill hover:border-amber-500/50 text-slate-700 dark:text-slate-200 font-semibold cursor-pointer transition"
+                className="px-2.5 py-1 rounded-full glass-pill hover:border-amber-500/50 text-slate-700 dark:text-slate-200 font-medium cursor-pointer transition"
               >
                 {chip.label}
               </button>
@@ -356,16 +366,16 @@ export function DesktopHub({
             {hostOnline ? (
               <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
             ) : (
-              <Circle className="w-5 h-5 text-amber-500 shrink-0" />
+              <Circle className="w-5 h-5 text-rose-500 shrink-0" />
             )}
             <div>
-              <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
+              <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                 1. Start Laptop Helper
               </div>
               <div className="text-[11px] text-slate-600 dark:text-slate-400">
                 {hostOnline
-                  ? 'Linked to this room — mouse, slides & lock active'
-                  : 'Click to download 1-click PC Helper for this room'}
+                  ? 'Connected to this room'
+                  : 'Not connected — click to download PC helper'}
               </div>
             </div>
           </button>
@@ -374,18 +384,18 @@ export function DesktopHub({
             {phoneOnline ? (
               <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
             ) : (
-              <Circle className="w-5 h-5 text-amber-500 shrink-0" />
+              <Circle className="w-5 h-5 text-rose-500 shrink-0" />
             )}
             <div>
-              <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
+              <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                 2. Scan QR on Your Phone
               </div>
               <div className="text-[11px] text-slate-600 dark:text-slate-400">
                 {phoneOnline
                   ? directActive
-                    ? 'Phone linked · Fast Direct Local Control active!'
-                    : 'Phone connected! Ready to control.'
-                  : 'Point iPhone/Android camera at the QR below'}
+                    ? 'Connected · Direct P2P link active'
+                    : 'Phone connected to workspace'
+                  : 'Not connected — scan QR code below'}
               </div>
             </div>
           </div>
@@ -394,14 +404,16 @@ export function DesktopHub({
             {hostOnline && phoneOnline ? (
               <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
             ) : (
-              <Circle className="w-5 h-5 text-slate-400 shrink-0" />
+              <Circle className="w-5 h-5 text-rose-500 shrink-0" />
             )}
             <div>
-              <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                3. Control Wirelessly
+              <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                3. Ready to Control
               </div>
               <div className="text-[11px] text-slate-600 dark:text-slate-400">
-                Move cursor, drop files, stream PiP camera, or lock PC
+                {hostOnline && phoneOnline
+                  ? 'Mouse, keyboard, files and camera ready'
+                  : 'Complete steps 1 and 2 to link devices'}
               </div>
             </div>
           </div>

@@ -70,4 +70,31 @@ export class GyroCursorFilter {
       dy: Math.round(this.vy)
     };
   }
+
+  /**
+   * Direct gyroscope rate fallback (deg/s) for Android devices lacking a compass sensor.
+   */
+  processRate(yawDegPerSec, pitchDegPerSec, dtSec = 0.016) {
+    if (yawDegPerSec == null || pitchDegPerSec == null) return { dx: 0, dy: 0 };
+    const dt = Math.max(0.004, Math.min(0.08, dtSec));
+    let rawYaw = -yawDegPerSec * dt;
+    let rawPitch = -pitchDegPerSec * dt;
+
+    if (Math.abs(rawYaw) < this.deadZoneDeg * 0.6) rawYaw = 0;
+    if (Math.abs(rawPitch) < this.deadZoneDeg * 0.6) rawPitch = 0;
+
+    rawYaw = Math.max(-20, Math.min(20, rawYaw));
+    rawPitch = Math.max(-20, Math.min(20, rawPitch));
+
+    const targetX = rawYaw * this.sensitivity;
+    const targetY = rawPitch * this.sensitivity;
+
+    this.vx = this.vx * (1 - this.smoothing) + targetX * this.smoothing;
+    this.vy = this.vy * (1 - this.smoothing) + targetY * this.smoothing;
+
+    return {
+      dx: Math.round(this.vx),
+      dy: Math.round(this.vy)
+    };
+  }
 }

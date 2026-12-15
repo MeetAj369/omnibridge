@@ -1,8 +1,8 @@
 import { Activity, BatteryCharging, Cpu, HardDrive, HelpCircle, Wifi } from 'lucide-react';
 
-function StatBox({ icon: Icon, label, value, sub, tone = 'cyan' }) {
+function StatBox({ icon: Icon, label, value, sub, tone = 'slate' }) {
   const colorMap = {
-    cyan: 'text-cyan-600 dark:text-cyan-400',
+    slate: 'text-slate-600 dark:text-slate-300',
     indigo: 'text-indigo-600 dark:text-indigo-400',
     emerald: 'text-emerald-600 dark:text-emerald-400',
     amber: 'text-amber-600 dark:text-amber-400'
@@ -40,16 +40,16 @@ export function TelemetryPanel({ hostAgent, telemetry, rttMs, onOpenSetup }) {
           </h3>
         </div>
         {connected ? (
-          <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full border bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300">
+          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full border bg-emerald-500/12 border-emerald-500/35 text-emerald-700 dark:text-emerald-300">
             {hostAgent.name} · Connected
           </span>
         ) : (
           <button
             onClick={onOpenSetup}
-            className="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-0.5 rounded-full border bg-amber-500/10 hover:bg-amber-500/20 border-amber-500/30 text-amber-700 dark:text-amber-300 cursor-pointer"
+            className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full border bg-rose-500/12 hover:bg-rose-500/20 border-rose-500/35 text-rose-700 dark:text-rose-300 cursor-pointer"
           >
             <HelpCircle className="w-3 h-3" />
-            Helper Not Started
+            Not Connected
           </button>
         )}
       </div>
@@ -60,7 +60,7 @@ export function TelemetryPanel({ hostAgent, telemetry, rttMs, onOpenSetup }) {
           label="Processor Usage"
           value={telemetry?.cpuLoad != null ? `${telemetry.cpuLoad}%` : '--'}
           sub={telemetry?.cpuModel || 'Shows once laptop linked'}
-          tone="cyan"
+          tone="slate"
         />
         <StatBox
           icon={HardDrive}

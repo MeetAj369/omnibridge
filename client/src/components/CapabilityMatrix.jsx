@@ -25,7 +25,7 @@ export function CapabilityMatrix({ devices = [], hostAgent }) {
     <div className="glass-panel rounded-2xl p-5 space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+          <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-amber-400" />
           <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
             Connected Devices
           </h3>
@@ -66,7 +66,7 @@ export function CapabilityMatrix({ devices = [], hostAgent }) {
                         {dev.name}
                         <span
                           className={`inline-block w-2 h-2 rounded-full ${
-                            dev.online ? 'bg-emerald-500 shadow-[0_0_8px_#34d399]' : 'bg-slate-400'
+                            dev.online ? 'bg-emerald-500' : 'bg-rose-500'
                           }`}
                         />
                       </div>
@@ -89,8 +89,7 @@ export function CapabilityMatrix({ devices = [], hostAgent }) {
                   />
                   <Badge
                     ok={Boolean(hostAgent?.connected)}
-                    warn={!hostAgent?.connected}
-                    label={hostAgent?.connected ? 'Laptop Helper Ready' : 'Helper Needed for Mouse'}
+                    label={hostAgent?.connected ? 'Laptop Helper Connected' : 'Helper Disconnected'}
                   />
                   {showTechSpecs && (
                     <>

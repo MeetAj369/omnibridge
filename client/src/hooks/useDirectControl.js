@@ -126,6 +126,12 @@ export function useDirectControl(socketRef, connected, role = 'hub', roomReady =
         }
       };
 
+      pc.oniceconnectionstatechange = () => {
+        if (['failed', 'closed'].includes(pc.iceConnectionState)) {
+          setP2pOpen(false);
+        }
+      };
+
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       socket.emit('webrtc:signal', {

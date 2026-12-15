@@ -349,7 +349,7 @@ export function CameraStudioCard({
           </div>
           <div className="text-[10px] text-slate-500 dark:text-slate-400 flex items-center justify-between">
             <span>
-              Mode: {transport === 'relay' ? 'Relay Fallback 🔒 (NAT safe)' : 'Direct WebRTC P2P ⚡'}
+              Mode: {transport === 'relay' ? 'Relay Fallback (NAT safe)' : 'Direct WebRTC P2P'}
             </span>
             <span>Front &amp; Back Cam · 144p–4K UHD</span>
           </div>

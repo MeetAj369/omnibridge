@@ -37,6 +37,7 @@ export function useContinuityCamera(socketRef, connected, role = 'receiver') {
   const localStreamRef = useRef(null);
   const pendingIceRef = useRef([]);
   const relayTimerRef = useRef(null);
+  const relayVideoRef = useRef(null);
   const fallbackTimerRef = useRef(null);
   const qualityRef = useRef(qualityId);
   const streamingRef = useRef(false);
@@ -58,6 +59,13 @@ export function useContinuityCamera(socketRef, connected, role = 'receiver') {
     if (relayTimerRef.current) {
       clearInterval(relayTimerRef.current);
       relayTimerRef.current = null;
+    }
+    if (relayVideoRef.current) {
+      try {
+        relayVideoRef.current.pause();
+        relayVideoRef.current.srcObject = null;
+      } catch {}
+      relayVideoRef.current = null;
     }
   }
 
@@ -84,6 +92,7 @@ export function useContinuityCamera(socketRef, connected, role = 'receiver') {
     hiddenVideo.muted = true;
     hiddenVideo.playsInline = true;
     hiddenVideo.srcObject = stream;
+    relayVideoRef.current = hiddenVideo;
     hiddenVideo.play().catch(() => {});
 
     const canvas = document.createElement('canvas');
@@ -107,8 +116,11 @@ export function useContinuityCamera(socketRef, connected, role = 'receiver') {
       canvas.height = ch;
       ctx.drawImage(hiddenVideo, 0, 0, cw, ch);
 
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.62);
-      socket.emit('camera:relay_frame', {
+      let dataUrl = canvas.toDataURL('image/jpeg', 0.62);
+      if (dataUrl.length > 480000) {
+        dataUrl = canvas.toDataURL('image/jpeg', 0.42);
+      }
+      socket.volatile.emit('camera:relay_frame', {
         dataUrl,
         width: vw,
         height: vh,
@@ -150,6 +162,14 @@ export function useContinuityCamera(socketRef, connected, role = 'receiver') {
       }
     };
 
+    pc.oniceconnectionstatechange = () => {
+      if (['failed', 'disconnected'].includes(pc.iceConnectionState)) {
+        if (streamingRef.current && localStreamRef.current) {
+          startRelaySender(localStreamRef.current, qualityRef.current);
+        }
+      }
+    };
+
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'connected') {
         if (fallbackTimerRef.current) {
@@ -164,7 +184,7 @@ export function useContinuityCamera(socketRef, connected, role = 'receiver') {
       }
     };
 
-    // If WebRTC P2P cannot connect across NAT within 4.5s, fall back to Relay Frames automatically
+    // If WebRTC P2P cannot connect across NAT within 3.5s, fall back to Relay Frames automatically
     fallbackTimerRef.current = setTimeout(() => {
       if (
         streamingRef.current &&
@@ -174,7 +194,7 @@ export function useContinuityCamera(socketRef, connected, role = 'receiver') {
       ) {
         startRelaySender(localStreamRef.current, qualityRef.current);
       }
-    }, 4500);
+    }, 3500);
 
     const track = stream.getVideoTracks()[0];
     const settings = track?.getSettings?.() || {};
@@ -359,18 +379,28 @@ export function useContinuityCamera(socketRef, connected, role = 'receiver') {
       stopRelaySender();
       if (localStreamRef.current) {
         localStreamRef.current.getTracks().forEach((t) => t.stop());
+        localStreamRef.current = null;
       }
       cleanupPeer();
 
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: nextFacing,
-          width: { ideal: preset.width },
-          height: { ideal: preset.height },
-          frameRate: { ideal: preset.fps }
-        },
-        audio: false
-      });
+      let stream = null;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: nextFacing,
+            width: { ideal: preset.width },
+            height: { ideal: preset.height },
+            frameRate: { ideal: preset.fps }
+          },
+          audio: false
+        });
+      } catch {
+        // Fallback for Android devices that reject strict resolution constraints
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: nextFacing },
+          audio: false
+        });
+      }
 
       localStreamRef.current = stream;
       setLocalStream(stream);

@@ -8,8 +8,8 @@ function formatBytes(bytes) {
 }
 
 function transportLabel(transport) {
-  if (transport === 'webrtc-p2p') return 'Direct P2P ⚡';
-  if (transport === 'relay') return 'Cloud Relay 🔒';
+  if (transport === 'webrtc-p2p') return 'Direct Wi-Fi P2P';
+  if (transport === 'relay') return 'Cloud Relay';
   return 'Connecting...';
 }
 
@@ -102,13 +102,13 @@ export function FileDropCard({
         <div className="rounded-xl bg-slate-100 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-3 space-y-2">
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold truncate max-w-[180px]">{transferState.fileName}</span>
-            <span className="font-mono text-cyan-700 dark:text-cyan-300">
+            <span className="font-mono text-amber-700 dark:text-amber-300">
               {transferState.percent}% · {transportLabel(transferState.transport)}
             </span>
           </div>
           <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
             <div
-              className="h-full bg-gradient-to-r from-cyan-500 to-indigo-500 transition-all duration-150"
+              className="h-full bg-amber-500 transition-all duration-150"
               style={{ width: `${transferState.percent}%` }}
             />
           </div>

@@ -569,7 +569,7 @@ export function attachOmniHub(io) {
 
     socket.on('camera:relay_frame', (payload = {}) => {
       if (!joinedRoom || typeof payload.dataUrl !== 'string') return;
-      if (payload.dataUrl.length > 260000) return; // Cap single JPEG frame cleanly
+      if (payload.dataUrl.length > 520000) return; // Cap single JPEG frame cleanly while allowing HD Android frames
       socket.to(joinedRoom).emit('camera:relay_frame', {
         dataUrl: payload.dataUrl,
         width: payload.width,
