@@ -91,10 +91,10 @@ export function useDirectControl(socketRef, connected, role = 'hub', roomReady =
       // Fallback if localhost bridge blocked or offline
       try {
         const msg = JSON.parse(rawStr);
-        if (msg.t === 'm') socket.emit('spatial:mouse_move', { dx: msg.dx, dy: msg.dy });
+        if (msg.t === 'm') socket.volatile.emit('spatial:mouse_move', { dx: msg.dx, dy: msg.dy });
         else if (msg.t === 'c') socket.emit('spatial:mouse_click', { button: msg.b });
         else if (msg.t === 'd') socket.emit('spatial:mouse_drag', { state: msg.state });
-        else if (msg.t === 's') socket.emit('spatial:mouse_scroll', { dy: msg.dy });
+        else if (msg.t === 's') socket.volatile.emit('spatial:mouse_scroll', { dy: msg.dy });
         else if (msg.t === 'k') socket.emit('spatial:keyboard', { text: msg.text, key: msg.key });
         else if (msg.t === 'a') socket.emit('spatial:os_action', { action: msg.action });
       } catch {}

@@ -680,6 +680,14 @@ export function attachOmniHub(io) {
       }
     } catch {}
 
+    const pingInterval = setInterval(() => {
+      if (ws.readyState === 1) {
+        try {
+          ws.ping();
+        } catch {}
+      }
+    }, 20000);
+
     ws.on('message', async (rawData) => {
       let msg = null;
       try {
@@ -694,10 +702,17 @@ export function attachOmniHub(io) {
         const session = await getValidSession(code);
         if (!session) {
           try {
-            ws.send(JSON.stringify({ type: 'error', message: `Room ${code} is not active yet` }));
+            ws.send(JSON.stringify({ type: 'error', message: `Room ${code} is not active in browser yet` }));
             ws.close(4004, 'Room not active yet');
           } catch {}
           return;
+        }
+        const prevAgent = roomAgents.get(code);
+        if (prevAgent?.rawWs && prevAgent.rawWs !== ws && prevAgent.rawWs.readyState === 1) {
+          try {
+            prevAgent.rawWs.send(JSON.stringify({ type: 'error', message: 'Replaced by another helper window' }));
+            prevAgent.rawWs.close(4009, 'Replaced by newer helper');
+          } catch {}
         }
         boundCode = code;
         const agentInfo = {
@@ -709,6 +724,9 @@ export function attachOmniHub(io) {
           rawWs: ws
         };
         roomAgents.set(code, agentInfo);
+        try {
+          ws.send(JSON.stringify({ type: 'registered', ok: true, code }));
+        } catch {}
         emitHostStatusForAgent(code);
         await broadcastRoomSnapshot(code);
         await addLog({
@@ -731,6 +749,7 @@ export function attachOmniHub(io) {
     });
 
     ws.on('close', async () => {
+      clearInterval(pingInterval);
       if (boundCode) {
         const existing = roomAgents.get(boundCode);
         if (existing?.rawWs === ws) {
