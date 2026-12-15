@@ -61,13 +61,14 @@ export function MobileRemote({
     () => profile.capabilities.gyroAirMouse && !profile.capabilities.gyroNeedsPermissionTap
   );
   const [clutchActive, setClutchActive] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [clipDraft, setClipDraft] = useState('');
   const [copiedClip, setCopiedClip] = useState(false);
   const [actionFeedback, setActionFeedback] = useState('');
   const [miniPipOpen, setMiniPipOpen] = useState(false);
   const [pipPos, setPipPos] = useState({ x: null, y: null });
 
-  const { sendFile, transferState, receivedFiles, sentFiles, errorMsg } = useFileTeleport(
+  const { sendFile, sendFiles, queueCount, transferState, receivedFiles, sentFiles, errorMsg } = useFileTeleport(
     socketRef,
     connected
   );
@@ -94,14 +95,16 @@ export function MobileRemote({
     Boolean(joinedCode)
   );
 
-  const touchStateRef = useRef({
-    active: false,
-    lastX: 0,
-    lastY: 0,
+  const activePointersRef = useRef(new Map());
+  const gestureRef = useRef({
+    maxPointers: 0,
+    moved: false,
+    startTime: 0,
     startX: 0,
     startY: 0,
-    startTime: 0,
-    moved: false
+    lastTwoY: 0,
+    scrollAccum: 0,
+    twoFingerMoved: false
   });
   const scrollStateRef = useRef({ active: false, lastY: 0 });
   const gyroFilterRef = useRef(new GyroCursorFilter({ sensitivity: 20 }));
@@ -297,9 +300,23 @@ export function MobileRemote({
   }
 
   function sendMouseClick(button) {
+    if (dragging && button === 'left') {
+      toggleDrag(false);
+      return;
+    }
     if (!sendDirect({ t: 'c', b: button })) {
       socketRef.current?.emit('spatial:mouse_click', { button });
     }
+  }
+
+  function toggleDrag(forceState) {
+    const next = typeof forceState === 'boolean' ? forceState : !dragging;
+    setDragging(next);
+    const state = next ? 'down' : 'up';
+    if (!sendDirect({ t: 'd', state })) {
+      socketRef.current?.emit('spatial:mouse_drag', { state });
+    }
+    flashMessage(next ? 'Drag Lock ON — slide finger to drag' : 'Released mouse button');
   }
 
   function sendOsAction(action, label) {
@@ -317,44 +334,87 @@ export function MobileRemote({
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {}
-    touchStateRef.current = {
-      active: true,
-      lastX: e.clientX,
-      lastY: e.clientY,
-      startX: e.clientX,
-      startY: e.clientY,
-      startTime: performance.now(),
-      moved: false
-    };
+    const ptrs = activePointersRef.current;
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (ptrs.size === 1) {
+      gestureRef.current = {
+        maxPointers: 1,
+        moved: false,
+        startTime: performance.now(),
+        startX: e.clientX,
+        startY: e.clientY,
+        lastTwoY: e.clientY,
+        scrollAccum: 0,
+        twoFingerMoved: false
+      };
+    } else if (ptrs.size === 2) {
+      const vals = Array.from(ptrs.values());
+      gestureRef.current.maxPointers = 2;
+      gestureRef.current.lastTwoY = (vals[0].y + vals[1].y) / 2;
+      gestureRef.current.scrollAccum = 0;
+      gestureRef.current.twoFingerMoved = false;
+    }
   }
 
   function onPadPointerMove(e) {
-    const st = touchStateRef.current;
-    if (!st.active) return;
+    const ptrs = activePointersRef.current;
+    const prev = ptrs.get(e.pointerId);
+    if (!prev) return;
     if (!e.buttons && e.pointerType === 'mouse') return;
 
-    const rawDx = e.clientX - st.lastX;
-    const rawDy = e.clientY - st.lastY;
-    st.lastX = e.clientX;
-    st.lastY = e.clientY;
+    const rawDx = e.clientX - prev.x;
+    const rawDy = e.clientY - prev.y;
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-    if (Math.hypot(e.clientX - st.startX, e.clientY - st.startY) > 5) {
-      st.moved = true;
+    const g = gestureRef.current;
+
+    if (ptrs.size >= 2) {
+      const vals = Array.from(ptrs.values());
+      const avgY = (vals[0].y + vals[1].y) / 2;
+      const dyTwo = avgY - g.lastTwoY;
+      g.lastTwoY = avgY;
+      if (Math.abs(dyTwo) > 1.2) {
+        g.twoFingerMoved = true;
+        g.moved = true;
+      }
+      g.scrollAccum += dyTwo * -1.5;
+      const step = Math.trunc(g.scrollAccum);
+      if (step !== 0) {
+        g.scrollAccum -= step;
+        if (!sendDirect({ t: 's', dy: step })) {
+          socketRef.current?.emit('spatial:mouse_scroll', { dy: step });
+        }
+      }
+      return;
     }
 
-    // Gentle speed curve: sniper precision on slow moves, smooth glide on fast swipes
-    const dist = Math.hypot(rawDx, rawDy);
-    const boost = 1 + Math.min(1.0, dist / 22);
-    queueMouseDelta(rawDx * sensitivity * boost, rawDy * sensitivity * boost);
+    // Prevent cursor jump after lifting 1 finger from a 2-finger gesture
+    if (g.maxPointers > 1) return;
+
+    if (Math.hypot(e.clientX - g.startX, e.clientY - g.startY) > 4) {
+      g.moved = true;
+    }
+
+    const speed = Math.hypot(rawDx, rawDy);
+    const curve = speed < 1.8 ? 0.65 : 1 + Math.min(1.4, (speed - 1.8) / 14);
+    queueMouseDelta(rawDx * sensitivity * curve, rawDy * sensitivity * curve);
   }
 
-  function onPadPointerUp() {
-    const st = touchStateRef.current;
-    if (!st.active) return;
-    st.active = false;
-    const elapsed = performance.now() - st.startTime;
-    if (!st.moved && elapsed < 240) {
-      sendMouseClick('left');
+  function onPadPointerUp(e) {
+    const ptrs = activePointersRef.current;
+    if (!ptrs.has(e.pointerId)) return;
+    ptrs.delete(e.pointerId);
+
+    if (ptrs.size === 0) {
+      const g = gestureRef.current;
+      const elapsed = performance.now() - g.startTime;
+      if (g.maxPointers === 2 && !g.twoFingerMoved && elapsed < 340) {
+        sendMouseClick('right');
+      } else if (g.maxPointers === 1 && !g.moved && elapsed < 240) {
+        sendMouseClick('left');
+      }
+      g.maxPointers = 0;
     }
   }
 
@@ -512,13 +572,13 @@ export function MobileRemote({
 
       {!hostOnline && (
         <div className="bg-amber-500/15 border-b border-amber-500/30 text-amber-800 dark:text-amber-200 text-[11px] text-center py-1.5 px-3">
-          Tip: Double-click <strong>Start-Laptop-Helper.cmd</strong> on your Windows PC for mouse &amp; screen lock.
+          Tip: Open <strong>Setup Guide</strong> on your PC to download the 1-click Laptop Helper for real mouse &amp; screen lock.
         </div>
       )}
 
       {hostOnline && snapshot.hostAgent?.telemetry?.interactiveDesktop === false && (
         <div className="bg-rose-500/20 border-b border-rose-500/40 text-rose-800 dark:text-rose-200 text-[11px] text-center py-1.5 px-3">
-          Helper is in a restricted session — double-click <strong>Start-Laptop-Helper.cmd</strong> on your desktop!
+          Helper is in a restricted session — run the downloaded Helper on your desktop!
         </div>
       )}
 
@@ -544,7 +604,7 @@ export function MobileRemote({
                 <MousePointer2 className="w-8 h-8 text-amber-600 dark:text-amber-400 mb-2" />
                 <div className="text-sm font-bold">Touchpad</div>
                 <div className="text-xs text-slate-600 dark:text-slate-400 text-center mt-1">
-                  Slide finger to move cursor · Tap once to click
+                  Slide to move · Tap to click · 2-finger scroll or tap for right-click
                 </div>
                 <div className="text-[10px] mt-2 text-slate-500 dark:text-slate-400">
                   {directActive ? 'Direct Wi-Fi Link ⚡ (Zero cloud delay)' : 'Cloud Mode (Keep Laptop tab open for Direct Link)'}
@@ -565,22 +625,32 @@ export function MobileRemote({
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-4 gap-1.5">
               <button
                 onClick={() => sendMouseClick('left')}
-                className="py-3 rounded-xl bg-white dark:bg-slate-900 active:bg-amber-500/20 border border-slate-300 dark:border-slate-700 text-xs font-semibold shadow-sm"
+                className="py-3 rounded-xl bg-white dark:bg-slate-900 active:bg-amber-500/20 border border-slate-300 dark:border-slate-700 text-[11px] font-semibold shadow-sm"
               >
                 Left Click
               </button>
               <button
                 onClick={() => sendMouseClick('double')}
-                className="py-3 rounded-xl bg-white dark:bg-slate-900 active:bg-amber-500/20 border border-slate-300 dark:border-slate-700 text-xs font-semibold shadow-sm"
+                className="py-3 rounded-xl bg-white dark:bg-slate-900 active:bg-amber-500/20 border border-slate-300 dark:border-slate-700 text-[11px] font-semibold shadow-sm"
               >
-                Double Click
+                Double
+              </button>
+              <button
+                onClick={() => toggleDrag()}
+                className={`py-3 rounded-xl border text-[11px] font-semibold shadow-sm transition-colors ${
+                  dragging
+                    ? 'bg-amber-500 text-slate-950 border-amber-400'
+                    : 'bg-white dark:bg-slate-900 active:bg-amber-500/20 border-slate-300 dark:border-slate-700'
+                }`}
+              >
+                {dragging ? 'Drop' : 'Drag Hold'}
               </button>
               <button
                 onClick={() => sendMouseClick('right')}
-                className="py-3 rounded-xl bg-white dark:bg-slate-900 active:bg-amber-500/20 border border-slate-300 dark:border-slate-700 text-xs font-semibold shadow-sm"
+                className="py-3 rounded-xl bg-white dark:bg-slate-900 active:bg-amber-500/20 border border-slate-300 dark:border-slate-700 text-[11px] font-semibold shadow-sm"
               >
                 Right Click
               </button>
@@ -751,6 +821,8 @@ export function MobileRemote({
           <div className="space-y-3 flex-1">
             <FileDropCard
               onSendFile={sendFile}
+              onSendFiles={sendFiles}
+              queueCount={queueCount}
               transferState={transferState}
               receivedFiles={receivedFiles}
               sentFiles={sentFiles}

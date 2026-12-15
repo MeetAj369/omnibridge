@@ -5,6 +5,7 @@ import { WebSocketServer } from 'ws';
 import {
   clickMouse,
   collectFastTelemetry,
+  dragMouse,
   getOsClipboard,
   moveMouseRelative,
   performOsAction,
@@ -14,7 +15,13 @@ import {
   setOsClipboard
 } from './osBridge.js';
 
-const SERVER_URL = process.env.SERVER_URL || 'http://127.0.0.1:5000';
+function readCliArg(prefix) {
+  const found = process.argv.find((a) => a.startsWith(prefix));
+  return found ? found.slice(prefix.length).trim() : '';
+}
+
+const SERVER_URL = readCliArg('--server=') || process.env.SERVER_URL || 'https://omnibridge-hub.onrender.com';
+const ROOM_CODE = (readCliArg('--room=') || process.env.ROOM_CODE || '').toUpperCase();
 const HOST_AGENT_SECRET = process.env.HOST_AGENT_SECRET || 'omnibridge-local-bridge-2026';
 const DEVICE_NAME = process.env.DEVICE_NAME || os.hostname();
 const LOCAL_WS_PORT = Number(process.env.LOCAL_WS_PORT || 5179);
@@ -66,6 +73,15 @@ function dispatchMouseScroll(dy) {
   }
 }
 
+function dispatchMouseDrag(state) {
+  const safeState = state === 'down' ? 'down' : 'up';
+  if (process.platform === 'win32') {
+    dragMouse(safeState);
+  } else {
+    mouseQueue = mouseQueue.then(() => dragMouse(safeState)).catch(() => {});
+  }
+}
+
 function startLocalDirectBridge() {
   const wss = new WebSocketServer({ host: '127.0.0.1', port: LOCAL_WS_PORT });
 
@@ -89,6 +105,7 @@ function startLocalDirectBridge() {
         const msg = JSON.parse(raw.toString());
         if (msg.t === 'm') dispatchMouseMove(msg.dx, msg.dy);
         else if (msg.t === 'c') dispatchMouseClick(msg.b);
+        else if (msg.t === 'd') dispatchMouseDrag(msg.state);
         else if (msg.t === 's') dispatchMouseScroll(msg.dy);
         else if (msg.t === 'a' && typeof msg.action === 'string') {
           await performOsAction(msg.action);
@@ -116,25 +133,36 @@ async function startHostAgent() {
     reconnectionDelay: 1200
   });
 
-  socket.on('connect', () => {
-    socket.emit(
-      'host:register',
-      {
-        secret: HOST_AGENT_SECRET,
-        deviceId: `host-${os.hostname()}`,
-        name: DEVICE_NAME,
-        os: process.platform === 'win32' ? 'Windows' : process.platform === 'darwin' ? 'macOS' : 'Linux',
-        telemetry: initialTelemetry
-      },
-      (res) => {
-        if (res?.ok) {
-          console.log(`[OmniBridge Host Agent] Connected to ${SERVER_URL} as "${DEVICE_NAME}"`);
-        } else {
-          console.error('[OmniBridge Host Agent] Registration rejected:', res?.error);
+  const sendRegistration = () => {
+    const regPayload = {
+      deviceId: `host-${os.hostname()}`,
+      name: DEVICE_NAME,
+      os: process.platform === 'win32' ? 'Windows' : process.platform === 'darwin' ? 'macOS' : 'Linux',
+      telemetry: collectFastTelemetry()
+    };
+    if (/^[A-Z0-9]{6}$/.test(ROOM_CODE)) {
+      regPayload.roomCode = ROOM_CODE;
+    } else {
+      regPayload.secret = HOST_AGENT_SECRET;
+    }
+
+    socket.emit('host:register', regPayload, (res) => {
+      if (res?.ok) {
+        console.log(
+          `[OmniBridge Host Agent] Connected to ${SERVER_URL} as "${DEVICE_NAME}"${ROOM_CODE ? ` (Room ${ROOM_CODE})` : ''}`
+        );
+      } else {
+        console.warn('[OmniBridge Host Agent] Registration pending/rejected:', res?.error);
+        if (ROOM_CODE) {
+          setTimeout(() => {
+            if (socket.connected) sendRegistration();
+          }, 4000);
         }
       }
-    );
-  });
+    });
+  };
+
+  socket.on('connect', sendRegistration);
 
   socket.on('disconnect', (reason) => {
     console.log(`[OmniBridge Host Agent] Disconnected (${reason}), retrying...`);
@@ -150,6 +178,10 @@ async function startHostAgent() {
 
   socket.on('agent:mouse_scroll', ({ dy }) => {
     dispatchMouseScroll(dy);
+  });
+
+  socket.on('agent:mouse_drag', ({ state }) => {
+    dispatchMouseDrag(state);
   });
 
   socket.on('agent:os_action', async ({ action }) => {

@@ -177,6 +177,19 @@ export async function clickMouse(button = 'left') {
   }
 }
 
+export async function dragMouse(state = 'up') {
+  const isDown = state === 'down';
+  if (process.platform === 'win32') {
+    sendWin32Command(`D ${isDown ? 'down' : 'up'}`);
+    return;
+  }
+  if (isDown) {
+    await mouse.pressButton(Button.LEFT);
+  } else {
+    await mouse.releaseButton(Button.LEFT);
+  }
+}
+
 export async function scrollMouse(dy) {
   if (process.platform === 'win32') {
     sendWin32Command(`S ${Math.round(dy)}`);

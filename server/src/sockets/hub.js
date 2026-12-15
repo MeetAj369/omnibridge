@@ -35,31 +35,92 @@ function clamp(num, min, max) {
 }
 
 export function attachOmniHub(io) {
-  const hostAgents = new Map(); // socketId -> { deviceId, name, os, telemetry, socket }
+  const roomAgents = new Map(); // roomCode -> agentInfo
+  const socketToRoomAgent = new Map(); // socketId -> roomCode | '__GLOBAL__'
+  let globalAgent = null; // Optional single-tenant HOST_AGENT_SECRET fallback
   const roomClipboard = new Map(); // roomCode -> { text, fromDevice, updatedAt }
   const roomMobileTelemetry = new Map(); // roomCode -> { batteryPercent, isCharging, networkType, updatedAt }
   const lowBatteryNotified = new Map(); // roomCode -> timestamp
   const mobileDisconnectTimers = new Map(); // roomCode -> timeoutHandle
 
-  const MAX_RELAY_BYTES = 25 * 1024 * 1024; // 25 MB safety limit for cloud relay fallback
+  const MAX_RELAY_BYTES = 100 * 1024 * 1024; // 100 MB safety limit for cloud relay fallback
 
-  function getPrimaryHostAgent() {
-    for (const agent of hostAgents.values()) {
-      return agent;
+  function getRoomHostAgent(roomCode) {
+    if (roomCode && roomAgents.has(roomCode)) {
+      return roomAgents.get(roomCode);
     }
-    return null;
+    return globalAgent;
   }
 
-  function getHostAgentStatus() {
-    const primary = getPrimaryHostAgent();
-    if (!primary) return { connected: false, name: null, os: null, telemetry: null };
+  function formatAgentStatus(agent) {
+    if (!agent) return { connected: false, name: null, os: null, telemetry: null };
     return {
       connected: true,
-      deviceId: primary.deviceId,
-      name: primary.name,
-      os: primary.os,
-      telemetry: primary.telemetry
+      deviceId: agent.deviceId,
+      name: agent.name,
+      os: agent.os,
+      roomCode: agent.roomCode || null,
+      telemetry: agent.telemetry || null
     };
+  }
+
+  function getHostAgentStatus(roomCode = null) {
+    if (roomCode) {
+      return formatAgentStatus(getRoomHostAgent(roomCode));
+    }
+    if (globalAgent) {
+      return formatAgentStatus(globalAgent);
+    }
+    if (roomAgents.size > 0) {
+      const first = roomAgents.values().next().value;
+      return { ...formatAgentStatus(first), activeRooms: roomAgents.size };
+    }
+    return { connected: false, name: null, os: null, telemetry: null };
+  }
+
+  function sendToAgent(agent, eventName, payload = {}) {
+    if (!agent) return;
+    if (agent.socket) {
+      agent.socket.emit(eventName, payload);
+      return;
+    }
+    if (agent.rawWs && agent.rawWs.readyState === 1) {
+      let wire = null;
+      switch (eventName) {
+        case 'agent:mouse_move':
+          wire = { t: 'm', dx: payload.dx, dy: payload.dy };
+          break;
+        case 'agent:mouse_click':
+          wire = { t: 'c', b: payload.button };
+          break;
+        case 'agent:mouse_drag':
+          wire = { t: 'd', state: payload.state };
+          break;
+        case 'agent:mouse_scroll':
+          wire = { t: 's', dy: payload.dy };
+          break;
+        case 'agent:os_action':
+          wire = { t: 'a', action: payload.action };
+          break;
+        case 'agent:clipboard_set':
+          wire = { t: 'clip', text: payload.text };
+          break;
+        default:
+          wire = { t: eventName, ...payload };
+      }
+      try {
+        agent.rawWs.send(JSON.stringify(wire));
+      } catch {}
+    }
+  }
+
+  function emitHostStatusForAgent(roomCode) {
+    const status = getHostAgentStatus(roomCode);
+    if (roomCode) {
+      io.to(roomCode).emit('host:status', status);
+    } else {
+      io.emit('host:status', status);
+    }
   }
 
   async function broadcastRoomSnapshot(roomCode) {
@@ -75,16 +136,16 @@ export function attachOmniHub(io) {
       rules,
       clipboard: roomClipboard.get(roomCode) || null,
       mobileTelemetry: roomMobileTelemetry.get(roomCode) || null,
-      hostAgent: getHostAgentStatus()
+      hostAgent: getHostAgentStatus(roomCode)
     });
   }
 
   async function executeOsAction(roomCode, action, fromDeviceName) {
     if (!ALLOWED_OS_ACTIONS.has(action)) return { ok: false, reason: 'Invalid action' };
-    const agent = getPrimaryHostAgent();
+    const agent = getRoomHostAgent(roomCode);
     if (!agent) return { ok: false, reason: 'Host Agent offline' };
 
-    agent.socket.emit('agent:os_action', { action });
+    sendToAgent(agent, 'agent:os_action', { action });
     await addLog({
       roomCode,
       kind: 'os_action',
@@ -103,49 +164,88 @@ export function attachOmniHub(io) {
     socket.emit('host:status', getHostAgentStatus());
 
     socket.on('host:register', async (payload = {}, ack) => {
+      const requestedRoom = String(payload.roomCode || '').trim().toUpperCase();
       const expected = process.env.HOST_AGENT_SECRET || 'omnibridge-local-bridge-2026';
+
+      if (requestedRoom) {
+        const session = await getValidSession(requestedRoom);
+        if (!session) {
+          if (typeof ack === 'function') ack({ ok: false, error: 'Room code inactive or expired' });
+          return;
+        }
+        const agentInfo = {
+          deviceId: payload.deviceId || `host-${requestedRoom}`,
+          name: payload.name || 'Desktop Host Agent',
+          os: payload.os || process.platform,
+          roomCode: requestedRoom,
+          telemetry: payload.telemetry || null,
+          socket
+        };
+        roomAgents.set(requestedRoom, agentInfo);
+        socketToRoomAgent.set(socket.id, requestedRoom);
+        emitHostStatusForAgent(requestedRoom);
+        await broadcastRoomSnapshot(requestedRoom);
+        if (typeof ack === 'function') ack({ ok: true, status: getHostAgentStatus(requestedRoom) });
+        return;
+      }
+
       if (payload.secret !== expected) {
-        if (typeof ack === 'function') ack({ ok: false, error: 'Invalid host agent secret' });
+        if (typeof ack === 'function') ack({ ok: false, error: 'Provide a valid 6-digit roomCode or host agent secret' });
         socket.disconnect(true);
         return;
       }
 
-      const agentInfo = {
+      globalAgent = {
         deviceId: payload.deviceId || `host-${socket.id.slice(0, 6)}`,
         name: payload.name || 'Desktop Host Agent',
         os: payload.os || process.platform,
+        roomCode: null,
         telemetry: payload.telemetry || null,
         socket
       };
-      hostAgents.set(socket.id, agentInfo);
-      io.emit('host:status', getHostAgentStatus());
+      socketToRoomAgent.set(socket.id, '__GLOBAL__');
+      emitHostStatusForAgent(null);
       if (typeof ack === 'function') ack({ ok: true, status: getHostAgentStatus() });
     });
 
     socket.on('host:telemetry', (telemetry) => {
-      const agent = hostAgents.get(socket.id);
+      const targetKey = socketToRoomAgent.get(socket.id);
+      if (!targetKey) return;
+      if (targetKey === '__GLOBAL__') {
+        if (!globalAgent) return;
+        globalAgent.telemetry = telemetry;
+        io.emit('host:telemetry_update', {
+          hostAgent: getHostAgentStatus(),
+          telemetry
+        });
+        return;
+      }
+      const agent = roomAgents.get(targetKey);
       if (!agent) return;
       agent.telemetry = telemetry;
-      io.emit('host:telemetry_update', {
-        hostAgent: getHostAgentStatus(),
+      io.to(targetKey).emit('host:telemetry_update', {
+        hostAgent: getHostAgentStatus(targetKey),
         telemetry
       });
     });
 
     socket.on('host:clipboard_update', async (payload = {}) => {
-      const agent = hostAgents.get(socket.id);
-      if (!agent || typeof payload.text !== 'string') return;
+      const targetKey = socketToRoomAgent.get(socket.id);
+      if (!targetKey || typeof payload.text !== 'string') return;
+      const agent = targetKey === '__GLOBAL__' ? globalAgent : roomAgents.get(targetKey);
+      if (!agent) return;
       const trimmed = payload.text.slice(0, 8000);
-      for (const room of io.sockets.adapter.rooms.keys()) {
-        if (room.length === 6) {
-          const entry = {
-            text: trimmed,
-            fromDevice: `${agent.name} (OS Clipboard)`,
-            updatedAt: new Date().toISOString()
-          };
-          roomClipboard.set(room, entry);
-          io.to(room).emit('clipboard:sync', entry);
-        }
+      const targetRooms = targetKey === '__GLOBAL__'
+        ? [...io.sockets.adapter.rooms.keys()].filter((r) => r.length === 6)
+        : [targetKey];
+      for (const room of targetRooms) {
+        const entry = {
+          text: trimmed,
+          fromDevice: `${agent.name} (OS Clipboard)`,
+          updatedAt: new Date().toISOString()
+        };
+        roomClipboard.set(room, entry);
+        io.to(room).emit('clipboard:sync', entry);
       }
     });
 
@@ -217,8 +317,8 @@ export function attachOmniHub(io) {
           fromDevice: clientMeta.name
         });
 
-        await broadcastRoomSnapshot(code);
-        if (typeof ack === 'function') ack({ ok: true, code, hostAgent: getHostAgentStatus() });
+        await broadcastRoomSnapshot(joinedRoom);
+        if (typeof ack === 'function') ack({ ok: true, code, hostAgent: getHostAgentStatus(code) });
       } catch (err) {
         if (typeof ack === 'function') ack({ ok: false, error: err.message });
       }
@@ -230,29 +330,37 @@ export function attachOmniHub(io) {
 
     socket.on('spatial:mouse_move', (payload = {}) => {
       if (!joinedRoom) return;
-      const agent = getPrimaryHostAgent();
+      const agent = getRoomHostAgent(joinedRoom);
       if (!agent) return;
       const dx = clamp(payload.dx, -220, 220);
       const dy = clamp(payload.dy, -220, 220);
       if (dx === 0 && dy === 0) return;
-      agent.socket.emit('agent:mouse_move', { dx, dy });
+      sendToAgent(agent, 'agent:mouse_move', { dx, dy });
     });
 
     socket.on('spatial:mouse_click', (payload = {}) => {
       if (!joinedRoom) return;
-      const agent = getPrimaryHostAgent();
+      const agent = getRoomHostAgent(joinedRoom);
       if (!agent) return;
       const button = ['left', 'right', 'double'].includes(payload.button) ? payload.button : 'left';
-      agent.socket.emit('agent:mouse_click', { button });
+      sendToAgent(agent, 'agent:mouse_click', { button });
+    });
+
+    socket.on('spatial:mouse_drag', (payload = {}) => {
+      if (!joinedRoom) return;
+      const agent = getRoomHostAgent(joinedRoom);
+      if (!agent) return;
+      const state = payload.state === 'down' ? 'down' : 'up';
+      sendToAgent(agent, 'agent:mouse_drag', { state });
     });
 
     socket.on('spatial:mouse_scroll', (payload = {}) => {
       if (!joinedRoom) return;
-      const agent = getPrimaryHostAgent();
+      const agent = getRoomHostAgent(joinedRoom);
       if (!agent) return;
       const dy = clamp(payload.dy, -120, 120);
       if (dy === 0) return;
-      agent.socket.emit('agent:mouse_scroll', { dy });
+      sendToAgent(agent, 'agent:mouse_scroll', { dy });
     });
 
     socket.on('spatial:gyro_pose', (pose = {}) => {
@@ -289,9 +397,9 @@ export function attachOmniHub(io) {
       // Check automation rule for pushing to Windows/macOS clipboard
       const rules = await listRules(joinedRoom);
       const clipRule = rules.find((r) => r.ruleKey === 'clipboard_os_sync');
-      const agent = getPrimaryHostAgent();
+      const agent = getRoomHostAgent(joinedRoom);
       if (clipRule?.enabled && agent) {
-        agent.socket.emit('agent:clipboard_set', { text });
+        sendToAgent(agent, 'agent:clipboard_set', { text });
         await markRuleTriggered(joinedRoom, 'clipboard_os_sync');
       }
 
@@ -336,7 +444,7 @@ export function attachOmniHub(io) {
       if (!joinedRoom) return;
       if (Number(meta.size) > MAX_RELAY_BYTES) {
         if (typeof ack === 'function') {
-          ack({ ok: false, error: 'Relay supports up to 25 MB; use local Wi-Fi P2P for larger files.' });
+          ack({ ok: false, error: 'Relay supports up to 100 MB; connect on same Wi-Fi for unlimited Direct P2P.' });
         }
         return;
       }
@@ -476,9 +584,22 @@ export function attachOmniHub(io) {
     });
 
     socket.on('disconnect', async () => {
-      if (hostAgents.has(socket.id)) {
-        hostAgents.delete(socket.id);
-        io.emit('host:status', getHostAgentStatus());
+      const targetKey = socketToRoomAgent.get(socket.id);
+      if (targetKey) {
+        socketToRoomAgent.delete(socket.id);
+        if (targetKey === '__GLOBAL__') {
+          if (globalAgent?.socket?.id === socket.id) {
+            globalAgent = null;
+            emitHostStatusForAgent(null);
+          }
+        } else {
+          const existing = roomAgents.get(targetKey);
+          if (existing?.socket?.id === socket.id) {
+            roomAgents.delete(targetKey);
+            emitHostStatusForAgent(targetKey);
+            await broadcastRoomSnapshot(targetKey);
+          }
+        }
       }
 
       if (joinedRoom && clientMeta) {
@@ -518,5 +639,77 @@ export function attachOmniHub(io) {
     });
   });
 
-  return { getHostAgentStatus };
+  function handleRawAgentConnection(ws, req) {
+    let boundCode = null;
+    try {
+      const url = new URL(req.url || '/', 'http://localhost');
+      const queryCode = String(url.searchParams.get('code') || '').trim().toUpperCase();
+      if (/^[A-Z0-9]{6}$/.test(queryCode)) {
+        boundCode = queryCode;
+      }
+    } catch {}
+
+    ws.on('message', async (rawData) => {
+      let msg = null;
+      try {
+        msg = JSON.parse(rawData.toString());
+      } catch {
+        return;
+      }
+      if (!msg || typeof msg !== 'object') return;
+
+      if (msg.type === 'register') {
+        const code = String(msg.code || boundCode || '').trim().toUpperCase();
+        const session = await getValidSession(code);
+        if (!session) {
+          try {
+            ws.send(JSON.stringify({ type: 'error', message: `Room ${code} is not active yet` }));
+            ws.close(4004, 'Room not active yet');
+          } catch {}
+          return;
+        }
+        boundCode = code;
+        const agentInfo = {
+          deviceId: `ps-${code}`,
+          name: String(msg.name || 'Windows PC').slice(0, 48),
+          os: String(msg.os || 'Windows').slice(0, 24),
+          roomCode: code,
+          telemetry: msg.telemetry || null,
+          rawWs: ws
+        };
+        roomAgents.set(code, agentInfo);
+        emitHostStatusForAgent(code);
+        await broadcastRoomSnapshot(code);
+        await addLog({
+          roomCode: code,
+          kind: 'pairing',
+          summary: `${agentInfo.name} helper connected to room ${code}`,
+          transport: 'local-os',
+          fromDevice: agentInfo.name
+        });
+        await broadcastRoomSnapshot(code);
+      } else if (msg.type === 'telemetry' && boundCode) {
+        const agent = roomAgents.get(boundCode);
+        if (!agent || agent.rawWs !== ws) return;
+        agent.telemetry = msg.telemetry || null;
+        io.to(boundCode).emit('host:telemetry_update', {
+          hostAgent: getHostAgentStatus(boundCode),
+          telemetry: agent.telemetry
+        });
+      }
+    });
+
+    ws.on('close', async () => {
+      if (boundCode) {
+        const existing = roomAgents.get(boundCode);
+        if (existing?.rawWs === ws) {
+          roomAgents.delete(boundCode);
+          emitHostStatusForAgent(boundCode);
+          await broadcastRoomSnapshot(boundCode);
+        }
+      }
+    });
+  }
+
+  return { getHostAgentStatus, handleRawAgentConnection };
 }

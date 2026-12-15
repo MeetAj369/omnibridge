@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import express from 'express';
 import cors from 'cors';
 import { Server } from 'socket.io';
+import { WebSocketServer } from 'ws';
 import { connectDatabase } from './config/db.js';
 import { createApiRouter } from './routes/api.js';
 import { attachOmniHub } from './sockets/hub.js';
@@ -26,6 +27,7 @@ const server = http.createServer(app);
 const io = new Server(server, {
   pingInterval: 15000,
   pingTimeout: 25000,
+  destroyUpgrade: false,
   cors: {
     origin: CLIENT_ORIGIN === '*' ? true : CLIENT_ORIGIN,
     methods: ['GET', 'POST']
@@ -33,6 +35,16 @@ const io = new Server(server, {
 });
 
 const hubRuntime = attachOmniHub(io);
+const agentWss = new WebSocketServer({ noServer: true });
+
+server.on('upgrade', (req, socket, head) => {
+  if (req.url && req.url.startsWith('/agent-ws')) {
+    agentWss.handleUpgrade(req, socket, head, (ws) => {
+      hubRuntime.handleRawAgentConnection(ws, req);
+    });
+  }
+});
+
 app.use('/api', createApiRouter(hubRuntime));
 
 const clientDistPath = path.resolve(__dirname, '../../client/dist');

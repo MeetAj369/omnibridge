@@ -92,7 +92,7 @@ export function DesktopHub({
   const [benchmarksOpen, setBenchmarksOpen] = useState(false);
   const [viewFilter, setViewFilter] = useState('all');
 
-  const { sendFile, transferState, receivedFiles, sentFiles, errorMsg } = useFileTeleport(
+  const { sendFile, sendFiles, queueCount, transferState, receivedFiles, sentFiles, errorMsg } = useFileTeleport(
     socketRef,
     connected
   );
@@ -196,6 +196,8 @@ export function DesktopHub({
         open={setupOpen}
         onClose={() => setSetupOpen(false)}
         serverOrigin={window.location.origin}
+        roomCode={roomCode}
+        hostOnline={hostOnline}
       />
 
       <BenchmarksModal
@@ -318,8 +320,8 @@ export function DesktopHub({
               </div>
               <div className="text-[11px] text-slate-600 dark:text-slate-400">
                 {hostOnline
-                  ? 'Linked — ready for mouse, slides & lock'
-                  : 'Double-click Start-Laptop-Helper.cmd on PC'}
+                  ? 'Linked to this room — mouse, slides & lock active'
+                  : 'Click to download 1-click PC Helper for this room'}
               </div>
             </div>
           </button>
@@ -419,6 +421,8 @@ export function DesktopHub({
             {showFiles && (
               <FileDropCard
                 onSendFile={sendFile}
+                onSendFiles={sendFiles}
+                queueCount={queueCount}
                 transferState={transferState}
                 receivedFiles={receivedFiles}
                 sentFiles={sentFiles}

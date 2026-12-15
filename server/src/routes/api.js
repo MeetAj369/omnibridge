@@ -3,6 +3,8 @@ import { getDatabaseState } from '../config/db.js';
 import { getLanAddresses } from '../utils/network.js';
 import { listLogs, listRoomDevices, listRules } from '../store/stateStore.js';
 
+import { buildWindowsHelperCmd } from '../utils/helperGenerator.js';
+
 export function createApiRouter(runtimeMeta) {
   const router = express.Router();
 
@@ -45,6 +47,26 @@ export function createApiRouter(runtimeMeta) {
     } catch (err) {
       res.status(500).json({ ok: false, error: err.message });
     }
+  });
+
+  router.get('/download-helper', (req, res) => {
+    const rawCode = String(req.query.code || '').trim().toUpperCase();
+    const safeCode = /^[A-Z0-9]{6}$/.test(rawCode) ? rawCode : '000000';
+
+    const publicUrl = process.env.RENDER_EXTERNAL_URL || '';
+    let wsBase = '';
+    if (publicUrl) {
+      wsBase = publicUrl.replace(/^https:\/\//i, 'wss://').replace(/^http:\/\//i, 'ws://');
+    } else {
+      const proto = (req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim();
+      const wsProto = proto === 'https' ? 'wss' : 'ws';
+      wsBase = `${wsProto}://${req.get('host')}`;
+    }
+
+    const cmdBody = buildWindowsHelperCmd({ wsUrl: wsBase, roomCode: safeCode });
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('Content-Disposition', `attachment; filename="OmniBridge-Helper-${safeCode}.cmd"`);
+    res.send(cmdBody);
   });
 
   return router;

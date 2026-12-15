@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { CheckCircle2, Download, FileUp, ShieldCheck, Upload, Zap } from 'lucide-react';
 
 function formatBytes(bytes) {
@@ -15,6 +15,8 @@ function transportLabel(transport) {
 
 export function FileDropCard({
   onSendFile,
+  onSendFiles,
+  queueCount = 0,
   transferState,
   receivedFiles = [],
   sentFiles = [],
@@ -23,15 +25,41 @@ export function FileDropCard({
   compact = false
 }) {
   const inputRef = useRef(null);
+  const [dragOver, setDragOver] = useState(false);
+
+  function dispatchFiles(fileList) {
+    const files = Array.from(fileList || []).filter(Boolean);
+    if (files.length === 0) return;
+    if (onSendFiles) {
+      onSendFiles(files);
+    } else if (onSendFile) {
+      files.forEach((f) => onSendFile(f));
+    }
+  }
 
   function handlePick(e) {
-    const file = e.target.files?.[0];
-    if (file) onSendFile(file);
+    dispatchFiles(e.target.files);
     e.target.value = '';
   }
 
+  function handleDrop(e) {
+    e.preventDefault();
+    setDragOver(false);
+    dispatchFiles(e.dataTransfer?.files);
+  }
+
   return (
-    <div className="glass-panel rounded-2xl p-5 space-y-3.5">
+    <div
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragOver(true);
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={handleDrop}
+      className={`glass-panel rounded-2xl p-5 space-y-3.5 transition-all ${
+        dragOver ? 'ring-2 ring-amber-500 border-amber-500 bg-amber-500/5' : ''
+      }`}
+    >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <FileUp className="w-4 h-4 text-amber-600 dark:text-amber-400" />
@@ -40,23 +68,28 @@ export function FileDropCard({
           </h3>
         </div>
         <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-          Direct + Relay
+          All Types · 100 MB Relay / Unlimited P2P
         </span>
       </div>
 
       <p className="text-xs text-slate-600 dark:text-slate-400">
-        Send photos, PDFs, or documents instantly between devices with automatic file safety verification.
+        Send any file (.apk, .exe, .zip, video, PDF, photos, docs) in batches with SHA-256 verification.
       </p>
 
-      <input ref={inputRef} type="file" onChange={handlePick} className="hidden" />
+      <input ref={inputRef} type="file" multiple onChange={handlePick} className="hidden" />
       <button
         type="button"
         onClick={() => inputRef.current?.click()}
-        disabled={Boolean(transferState)}
-        className="w-full py-3 px-4 rounded-xl border-2 border-dashed border-amber-500/45 hover:border-amber-500 bg-amber-500/5 hover:bg-amber-500/10 disabled:opacity-50 text-xs font-bold text-amber-700 dark:text-amber-300 inline-flex items-center justify-center gap-2 cursor-pointer transition"
+        className={`w-full py-3 px-4 rounded-xl border-2 border-dashed text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition ${
+          dragOver
+            ? 'border-amber-500 bg-amber-500/15 text-amber-800 dark:text-amber-200'
+            : 'border-amber-500/45 hover:border-amber-500 bg-amber-500/5 hover:bg-amber-500/10 text-amber-700 dark:text-amber-300'
+        }`}
       >
         <Upload className="w-4 h-4" />
-        {transferState ? 'Transfer in Progress...' : 'Choose a File to Send'}
+        {transferState
+          ? `Add More to Queue (${queueCount > 0 ? `${queueCount} waiting` : 'Sending...'})`
+          : 'Choose or Drop Any Files'}
       </button>
 
       {errorMsg && (

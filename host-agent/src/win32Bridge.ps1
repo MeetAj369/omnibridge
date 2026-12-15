@@ -14,6 +14,7 @@ public class OmniWin32 {
   [DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
   [DllImport("user32.dll")] public static extern bool LockWorkStation();
 
+  public const uint MOUSEEVENTF_MOVE = 0x0001;
   public const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
   public const uint MOUSEEVENTF_LEFTUP = 0x0004;
   public const uint MOUSEEVENTF_RIGHTDOWN = 0x0008;
@@ -49,11 +50,13 @@ while ($true) {
     'M' {
       $dx = [int]$parts[1]
       $dy = [int]$parts[2]
-      $p = New-Object OBP
-      if ([OmniWin32]::GetCursorPos([ref]$p)) {
-        $nx = [Math]::Max(0, [Math]::Min($w - 1, $p.X + $dx))
-        $ny = [Math]::Max(0, [Math]::Min($h - 1, $p.Y + $dy))
-        [OmniWin32]::SetCursorPos($nx, $ny) | Out-Null
+      [OmniWin32]::mouse_event([OmniWin32]::MOUSEEVENTF_MOVE, $dx, $dy, 0, [UIntPtr]::Zero)
+    }
+    'D' {
+      if ($parts[1] -eq 'down') {
+        [OmniWin32]::mouse_event([OmniWin32]::MOUSEEVENTF_LEFTDOWN, 0, 0, 0, [UIntPtr]::Zero)
+      } else {
+        [OmniWin32]::mouse_event([OmniWin32]::MOUSEEVENTF_LEFTUP, 0, 0, 0, [UIntPtr]::Zero)
       }
     }
     'C' {

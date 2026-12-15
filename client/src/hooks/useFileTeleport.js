@@ -23,12 +23,15 @@ export function useFileTeleport(socketRef, connected) {
   const [receivedFiles, setReceivedFiles] = useState([]);
   const [sentFiles, setSentFiles] = useState([]);
   const [errorMsg, setErrorMsg] = useState('');
+  const [queueCount, setQueueCount] = useState(0);
 
   const incomingRtcRef = useRef(new Map());
   const incomingRelayRef = useRef(new Map());
   const activeSenderPcRef = useRef(null);
   const receiverPcsRef = useRef(new Map());
   const pendingIceRef = useRef(new Map());
+  const sendQueueRef = useRef([]);
+  const processingQueueRef = useRef(false);
 
   useEffect(() => {
     const socket = socketRef.current;
@@ -47,7 +50,7 @@ export function useFileTeleport(socketRef, connected) {
       const verified = Boolean(meta.sha256) && actualSha === meta.sha256;
       const durationMs = Math.max(1, Math.round(performance.now() - startedAt));
       const speedMbps = Number(((totalLength / (1024 * 1024)) / (durationMs / 1000)).toFixed(2));
-      const blob = new Blob([merged], { type: meta.mime || 'application/octet-stream' });
+      const blob = new Blob([merged], { type: 'application/octet-stream' });
       const url = URL.createObjectURL(blob);
 
       setReceivedFiles((prev) => [
@@ -223,7 +226,7 @@ export function useFileTeleport(socketRef, connected) {
     };
   }, [connected, socketRef]);
 
-  async function sendFile(file) {
+  async function transferSingleFile(file) {
     const socket = socketRef.current;
     if (!file || !socket || !socket.connected) return;
     setErrorMsg('');
@@ -297,108 +300,165 @@ export function useFileTeleport(socketRef, connected) {
       setTransferState(null);
     };
 
-    try {
-      const pc = new RTCPeerConnection(ICE_CONFIG);
-      activeSenderPcRef.current = pc;
-      const dc = pc.createDataChannel('omnibridge-file', { ordered: true });
-      dc.binaryType = 'arraybuffer';
-      dc.bufferedAmountLowThreshold = 128 * 1024;
-
-      let switchedToRelay = false;
-      const fallbackTimer = setTimeout(() => {
-        if (dc.readyState !== 'open') {
-          switchedToRelay = true;
-          pc.close();
-          activeSenderPcRef.current = null;
-          sendViaRelay();
-        }
-      }, 3500);
-
-      pc.onicecandidate = (ev) => {
-        if (ev.candidate) {
-          socket.emit('webrtc:signal', {
-            channel: 'file',
-            type: 'ice',
-            candidate: ev.candidate
-          });
+    await new Promise((resolveDone) => {
+      let settled = false;
+      const finish = () => {
+        if (!settled) {
+          settled = true;
+          resolveDone();
         }
       };
 
-      pc.oniceconnectionstatechange = () => {
-        if (!switchedToRelay && pc.iceConnectionState === 'failed') {
-          clearTimeout(fallbackTimer);
-          switchedToRelay = true;
-          pc.close();
-          activeSenderPcRef.current = null;
-          sendViaRelay();
+      const runFallback = async () => {
+        try {
+          await sendViaRelay();
+        } finally {
+          finish();
         }
       };
 
-      dc.onopen = async () => {
-        if (switchedToRelay) return;
-        clearTimeout(fallbackTimer);
-        dc.send(JSON.stringify({ type: 'meta', meta }));
+      try {
+        const pc = new RTCPeerConnection(ICE_CONFIG);
+        activeSenderPcRef.current = pc;
+        const dc = pc.createDataChannel('omnibridge-file', { ordered: true });
+        dc.binaryType = 'arraybuffer';
+        dc.bufferedAmountLowThreshold = 128 * 1024;
 
-        let offset = 0;
-        while (offset < bytes.byteLength) {
-          if (dc.bufferedAmount > 256 * 1024) {
-            await new Promise((res) => {
-              dc.onbufferedamountlow = res;
+        let switchedToRelay = false;
+        const fallbackTimer = setTimeout(() => {
+          if (dc.readyState !== 'open') {
+            switchedToRelay = true;
+            pc.close();
+            activeSenderPcRef.current = null;
+            runFallback();
+          }
+        }, 3500);
+
+        pc.onicecandidate = (ev) => {
+          if (ev.candidate) {
+            socket.emit('webrtc:signal', {
+              channel: 'file',
+              type: 'ice',
+              candidate: ev.candidate
             });
           }
-          const slice = bytes.slice(offset, offset + P2P_CHUNK_SIZE);
-          dc.send(slice);
-          offset += slice.byteLength;
-          setTransferState({
-            direction: 'sending',
+        };
+
+        pc.oniceconnectionstatechange = () => {
+          if (!switchedToRelay && pc.iceConnectionState === 'failed') {
+            clearTimeout(fallbackTimer);
+            switchedToRelay = true;
+            pc.close();
+            activeSenderPcRef.current = null;
+            runFallback();
+          }
+        };
+
+        dc.onopen = async () => {
+          if (switchedToRelay) return;
+          clearTimeout(fallbackTimer);
+          dc.send(JSON.stringify({ type: 'meta', meta }));
+
+          let offset = 0;
+          while (offset < bytes.byteLength) {
+            if (dc.bufferedAmount > 256 * 1024) {
+              await new Promise((res) => {
+                dc.onbufferedamountlow = res;
+              });
+            }
+            const slice = bytes.slice(offset, offset + P2P_CHUNK_SIZE);
+            dc.send(slice);
+            offset += slice.byteLength;
+            setTransferState({
+              direction: 'sending',
+              fileName: file.name,
+              percent: Math.round((offset / Math.max(1, bytes.byteLength)) * 100),
+              transport: 'webrtc-p2p'
+            });
+          }
+
+          dc.send(JSON.stringify({ type: 'eof', transferId }));
+          const durationMs = Math.max(1, Math.round(performance.now() - startedAt));
+          socket.emit('transfer:complete', {
             fileName: file.name,
-            percent: Math.round((offset / Math.max(1, bytes.byteLength)) * 100),
-            transport: 'webrtc-p2p'
-          });
-        }
-
-        dc.send(JSON.stringify({ type: 'eof', transferId }));
-        const durationMs = Math.max(1, Math.round(performance.now() - startedAt));
-        socket.emit('transfer:complete', {
-          fileName: file.name,
-          bytes: bytes.byteLength,
-          durationMs,
-          transport: 'webrtc-p2p',
-          sha256
-        });
-        setSentFiles((prev) => [
-          {
-            transferId,
-            name: file.name,
-            size: bytes.byteLength,
-            sha256,
+            bytes: bytes.byteLength,
+            durationMs,
             transport: 'webrtc-p2p',
-            speedMbps: Number(((bytes.byteLength / (1024 * 1024)) / (durationMs / 1000)).toFixed(2))
-          },
-          ...prev.slice(0, 9)
-        ]);
-        setTransferState(null);
-        setTimeout(() => {
-          pc.close();
-          activeSenderPcRef.current = null;
-        }, 500);
-      };
+            sha256
+          });
+          setSentFiles((prev) => [
+            {
+              transferId,
+              name: file.name,
+              size: bytes.byteLength,
+              sha256,
+              transport: 'webrtc-p2p',
+              speedMbps: Number(((bytes.byteLength / (1024 * 1024)) / (durationMs / 1000)).toFixed(2))
+            },
+            ...prev.slice(0, 9)
+          ]);
+          setTransferState(null);
+          setTimeout(() => {
+            pc.close();
+            activeSenderPcRef.current = null;
+          }, 500);
+          finish();
+        };
 
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      socket.emit('webrtc:signal', {
-        channel: 'file',
-        type: 'offer',
-        meta,
-        sdp: offer
-      });
-    } catch {
-      await sendViaRelay();
+        pc.createOffer()
+          .then((offer) => pc.setLocalDescription(offer).then(() => offer))
+          .then((offer) => {
+            socket.emit('webrtc:signal', {
+              channel: 'file',
+              type: 'offer',
+              meta,
+              sdp: offer
+            });
+          })
+          .catch(() => {
+            clearTimeout(fallbackTimer);
+            switchedToRelay = true;
+            pc.close();
+            activeSenderPcRef.current = null;
+            runFallback();
+          });
+      } catch {
+        runFallback();
+      }
+    });
+  }
+
+  async function processQueue() {
+    if (processingQueueRef.current) return;
+    processingQueueRef.current = true;
+    try {
+      while (sendQueueRef.current.length > 0) {
+        const nextFile = sendQueueRef.current.shift();
+        setQueueCount(sendQueueRef.current.length);
+        await transferSingleFile(nextFile);
+      }
+    } finally {
+      processingQueueRef.current = false;
+      setQueueCount(0);
     }
+  }
+
+  function sendFiles(fileList) {
+    const files = Array.from(fileList || []).filter(Boolean);
+    if (files.length === 0) return;
+    sendQueueRef.current.push(...files);
+    setQueueCount(sendQueueRef.current.length);
+    processQueue();
+  }
+
+  function sendFile(file) {
+    if (file) sendFiles([file]);
   }
 
   return {
     sendFile,
+    sendFiles,
+    queueCount,
     transferState,
     receivedFiles,
     sentFiles,
