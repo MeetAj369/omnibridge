@@ -22,8 +22,14 @@ node src/index.js --room=${cleanCode || '<ROOM_CODE>'} --server=${serverOrigin}`
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="glass-panel rounded-2xl max-w-lg w-full p-6 space-y-5 text-stone-900 dark:text-zinc-100 max-h-[90vh] overflow-y-auto">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4 cursor-pointer"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="glass-panel rounded-2xl max-w-lg w-full p-6 space-y-5 text-stone-900 dark:text-zinc-100 max-h-[90vh] overflow-y-auto cursor-default"
+      >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
             <img src="/brand/app-icon.png" alt="OmniBridge" className="w-9 h-9 rounded-lg" />
