@@ -646,7 +646,7 @@ export function MobileRemote({
                 hostOnline ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
               }`}
             >
-              {hostOnline ? `Connected: ${snapshot.hostAgent.name}` : 'PC Helper not connected'}
+              {hostOnline ? `Connected: ${snapshot.hostAgent.name}` : 'Waiting for OmniBridge Helper to connect'}
             </div>
           </div>
         </div>
@@ -676,8 +676,8 @@ export function MobileRemote({
       </header>
 
       {!hostOnline && (
-        <div className="bg-amber-500/15 border-b border-amber-500/30 text-amber-800 dark:text-amber-200 text-[11px] text-center py-1.5 px-3">
-          Tip: Open <strong>Setup Guide</strong> on your PC to download the 1-click Laptop Helper for real mouse &amp; screen lock.
+        <div className="bg-rose-500/10 border-b border-rose-500/25 text-rose-700 dark:text-rose-300 text-[11px] text-center py-1.5 px-3">
+          Waiting for <strong>OmniBridge Helper</strong> to connect on your PC (Files, Clipboard &amp; Camera work already).
         </div>
       )}
 

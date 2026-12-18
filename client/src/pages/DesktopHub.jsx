@@ -341,7 +341,7 @@ export function DesktopHub({
           <button
             type="button"
             onClick={() => setSetupOpen(true)}
-            className="flex items-center gap-3 text-left rounded-xl px-3 py-2 hover:bg-slate-100/80 dark:hover:bg-slate-800/50 transition cursor-pointer"
+            className="flex items-center gap-3 text-left rounded-lg px-3 py-2 hover:bg-stone-100 dark:hover:bg-zinc-800/60 transition cursor-pointer"
           >
             {hostOnline ? (
               <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
@@ -349,51 +349,61 @@ export function DesktopHub({
               <Circle className="w-5 h-5 text-rose-500 shrink-0" />
             )}
             <div>
-              <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                1. Start Laptop Helper
+              <div className="text-xs font-semibold text-stone-900 dark:text-zinc-100">
+                1. Start OmniBridge Helper
               </div>
-              <div className="text-[11px] text-slate-600 dark:text-slate-400">
+              <div className="text-[11px] text-stone-600 dark:text-zinc-400">
                 {hostOnline
-                  ? 'Connected to this room'
-                  : 'Not connected — click to download PC helper'}
+                  ? `Connected (${snapshot.hostAgent?.name || 'PC'})`
+                  : 'Waiting for OmniBridge Helper — click to download'}
               </div>
             </div>
           </button>
 
-          <div className="flex items-center gap-3 rounded-xl px-3 py-2">
+          <div className="flex items-center gap-3 rounded-lg px-3 py-2">
             {phoneOnline ? (
               <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
             ) : (
               <Circle className="w-5 h-5 text-rose-500 shrink-0" />
             )}
             <div>
-              <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+              <div className="text-xs font-semibold text-stone-900 dark:text-zinc-100">
                 2. Scan QR on Your Phone
               </div>
-              <div className="text-[11px] text-slate-600 dark:text-slate-400">
+              <div
+                className={`text-[11px] ${
+                  phoneOnline && !hostOnline
+                    ? 'text-[#ea580c] dark:text-[#fb923c] font-medium'
+                    : 'text-stone-600 dark:text-zinc-400'
+                }`}
+              >
                 {phoneOnline
-                  ? directActive
-                    ? 'Connected · Direct P2P link active'
-                    : 'Phone connected to workspace'
+                  ? hostOnline
+                    ? directActive
+                      ? 'Phone paired · Direct P2P active'
+                      : 'Phone paired · Ready'
+                    : 'Phone scanned QR · Waiting for OmniBridge Helper to connect'
                   : 'Not connected — scan QR code below'}
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 rounded-xl px-3 py-2">
+          <div className="flex items-center gap-3 rounded-lg px-3 py-2">
             {hostOnline && phoneOnline ? (
               <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
             ) : (
               <Circle className="w-5 h-5 text-rose-500 shrink-0" />
             )}
             <div>
-              <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+              <div className="text-xs font-semibold text-stone-900 dark:text-zinc-100">
                 3. Ready to Control
               </div>
-              <div className="text-[11px] text-slate-600 dark:text-slate-400">
+              <div className="text-[11px] text-stone-600 dark:text-zinc-400">
                 {hostOnline && phoneOnline
                   ? 'Mouse, keyboard, files and camera ready'
-                  : 'Complete steps 1 and 2 to link devices'}
+                  : phoneOnline && !hostOnline
+                    ? 'Waiting for OmniBridge Helper to connect'
+                    : 'Complete steps 1 and 2 to link devices'}
               </div>
             </div>
           </div>
@@ -407,8 +417,8 @@ export function DesktopHub({
               onClick={() => selectViewFilter(tab.id)}
               className={`px-3.5 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer ${
                 viewFilter === tab.id
-                  ? 'bg-zinc-900 border-zinc-900 text-white dark:bg-zinc-100 dark:border-zinc-100 dark:text-zinc-950'
-                  : 'glass-pill text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                  ? 'bg-[#171614] border-[#171614] text-white dark:bg-zinc-100 dark:border-zinc-100 dark:text-zinc-950'
+                  : 'glass-pill text-stone-600 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800'
               }`}
             >
               {tab.label}
