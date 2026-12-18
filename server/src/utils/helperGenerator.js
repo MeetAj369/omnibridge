@@ -316,7 +316,7 @@ function Invoke-OmniPacket($msgStr) {
             'paste'        { [OmniRemoteWin32]::TapCombo(0x11, 0x56, $false) }
             'new_tab'      { [OmniRemoteWin32]::TapCombo(0x11, 0x54, $false) }
             'switch_app'   { [OmniRemoteWin32]::TapCombo(0x12, 0x09, $false) }
-            'show_desktop' { [OmniRemoteWin32]::TapCombo(0x5B, 0x44, $true) }
+            'show_desktop' { [OmniRemoteWin32]::TapCombo(0x5B, 0x44, $false) }
           }
         }
         if ($msg.text) {

@@ -12,6 +12,7 @@ import {
   Keyboard,
   Loader2,
   Lock,
+  LogOut,
   Monitor,
   MousePointer2,
   Move,
@@ -334,6 +335,31 @@ export function MobileRemote({
     }
   }
 
+  function leaveRoom() {
+    if (dragging) toggleDrag(false);
+    if (camStreaming) stopCamera();
+    socketRef.current?.emit('room:leave');
+    sessionStorage.removeItem('omnibridge_mobile_code');
+    setJoinedCode('');
+    setCodeInput('');
+    setJoinError('');
+    window.history.replaceState({ mode: 'mobile', code: '' }, '', '/?view=remote');
+  }
+
+  useEffect(() => {
+    if (activeTab !== 'control' && dragging) {
+      toggleDrag(false);
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
+    return () => {
+      if (socketRef.current?.connected) {
+        socketRef.current.emit('spatial:mouse_drag', { state: 'up' });
+      }
+    };
+  }, []);
+
   function flashMessage(msg) {
     setActionFeedback(msg);
     setTimeout(() => setActionFeedback(''), 2200);
@@ -606,6 +632,14 @@ export function MobileRemote({
               <span className="font-mono text-[11px] text-amber-700 dark:text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded">
                 {joinedCode}
               </span>
+              <button
+                type="button"
+                onClick={leaveRoom}
+                title="Change room / Disconnect"
+                className="p-1 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500 hover:text-rose-500 cursor-pointer"
+              >
+                <LogOut className="w-3 h-3" />
+              </button>
             </div>
             <div
               className={`text-[11px] font-medium truncate ${
@@ -669,6 +703,7 @@ export function MobileRemote({
                 onPointerMove={onPadPointerMove}
                 onPointerUp={onPadPointerUp}
                 onPointerCancel={onPadPointerUp}
+                onLostPointerCapture={onPadPointerUp}
                 style={{ touchAction: 'none' }}
                 className="flex-1 rounded-2xl glass-panel border-2 border-amber-500/30 flex flex-col items-center justify-center p-4 active:border-amber-500"
               >
@@ -678,7 +713,7 @@ export function MobileRemote({
                   Slide to move · Tap to click · 2-finger scroll or tap for right-click
                 </div>
                 <div className="text-[10px] mt-2 text-slate-500 dark:text-slate-400">
-                  {directActive ? 'Direct Wi-Fi Link ⚡ (Zero cloud delay)' : 'Cloud Mode (Keep Laptop tab open for Direct Link)'}
+                  {directActive ? 'Direct P2P Link Active' : 'Cloud Mode (Keep Laptop tab open for Direct Link)'}
                 </div>
               </div>
 
@@ -687,6 +722,7 @@ export function MobileRemote({
                 onPointerMove={onScrollMove}
                 onPointerUp={onScrollUp}
                 onPointerCancel={onScrollUp}
+                onLostPointerCapture={onScrollUp}
                 style={{ touchAction: 'none' }}
                 className="w-12 rounded-2xl bg-white/90 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 flex flex-col items-center justify-center text-[10px] font-semibold text-slate-500 dark:text-slate-400 tracking-wider"
               >

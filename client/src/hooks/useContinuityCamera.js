@@ -225,6 +225,12 @@ export function useContinuityCamera(socketRef, connected, role = 'receiver') {
 
   useEffect(() => {
     const socket = socketRef.current;
+    if (!connected && role === 'receiver') {
+      cleanupPeer();
+      setStreaming(false);
+      setRemoteStream(null);
+      setRelayFrameUrl('');
+    }
     if (!socket || !connected) return;
 
     if (role === 'receiver') {
@@ -453,6 +459,21 @@ export function useContinuityCamera(socketRef, connected, role = 'receiver') {
       startRelaySender(localStreamRef.current, qualityRef.current);
     }
   }
+
+  // Ensure camera hardware tracks release cleanly when switching away from MobileRemote
+  useEffect(() => {
+    return () => {
+      stopRelaySender();
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach((t) => t.stop());
+        localStreamRef.current = null;
+      }
+      cleanupPeer();
+      if (streamingRef.current && socketRef.current?.connected) {
+        socketRef.current.emit('camera:status', { active: false });
+      }
+    };
+  }, []);
 
   return {
     streaming,

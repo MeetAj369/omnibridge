@@ -124,7 +124,7 @@ function startLocalDirectBridge() {
 async function startHostAgent() {
   startLocalDirectBridge();
   await refreshScreenBounds();
-  const initialTelemetry = collectFastTelemetry();
+  collectFastTelemetry(); // Prime initial CPU baseline snapshot
 
   refreshBatteryAsync();
   getOsClipboard().then((c) => {

@@ -65,7 +65,13 @@ export function useDirectControl(socketRef, connected, role = 'hub', roomReady =
       return;
     }
 
+    let reconnectTimer = null;
+
     function cleanupPeer() {
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
       if (dcRef.current) {
         try {
           dcRef.current.close();
@@ -127,13 +133,21 @@ export function useDirectControl(socketRef, connected, role = 'hub', roomReady =
       };
 
       pc.oniceconnectionstatechange = () => {
-        if (['failed', 'closed'].includes(pc.iceConnectionState)) {
+        if (['failed', 'closed', 'disconnected'].includes(pc.iceConnectionState)) {
           setP2pOpen(false);
+          if (pc.iceConnectionState === 'failed' && !reconnectTimer) {
+            reconnectTimer = setTimeout(() => {
+              reconnectTimer = null;
+              if (socket.connected) initiateOffer(targetSocketId);
+            }, 1500);
+          }
         }
       };
 
       const offer = await pc.createOffer();
+      if (pc.signalingState === 'closed') return;
       await pc.setLocalDescription(offer);
+      if (pc.signalingState === 'closed') return;
       socket.emit('webrtc:signal', {
         channel: 'control',
         type: 'offer',
@@ -173,13 +187,16 @@ export function useDirectControl(socketRef, connected, role = 'hub', roomReady =
           };
         };
 
+        if (pc.signalingState === 'closed') return;
         await pc.setRemoteDescription(new RTCSessionDescription(pkt.sdp));
         for (const cand of pendingIceRef.current) {
           await pc.addIceCandidate(cand).catch(() => {});
         }
         pendingIceRef.current = [];
 
+        if (pc.signalingState === 'closed') return;
         const answer = await pc.createAnswer();
+        if (pc.signalingState === 'closed') return;
         await pc.setLocalDescription(answer);
         socket.emit('webrtc:signal', {
           channel: 'control',

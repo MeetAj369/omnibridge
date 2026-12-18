@@ -61,7 +61,10 @@ export function CameraStudioCard({
         setLiveDims({ w: 0, h: 0 });
       }
     }
-  }, [remoteStream]);
+    if (!isLive && relayPipVideoRef.current?.srcObject) {
+      relayPipVideoRef.current.srcObject = null;
+    }
+  }, [remoteStream, isLive]);
 
   // Keep Mini-PiP video cleanly synced using a cloned stream so main preview never freezes on Safari
   useEffect(() => {

@@ -39,9 +39,17 @@ const agentWss = new WebSocketServer({ noServer: true });
 
 server.on('upgrade', (req, socket, head) => {
   if (req.url && req.url.startsWith('/agent-ws')) {
-    agentWss.handleUpgrade(req, socket, head, (ws) => {
-      hubRuntime.handleRawAgentConnection(ws, req);
-    });
+    try {
+      agentWss.handleUpgrade(req, socket, head, (ws) => {
+        hubRuntime.handleRawAgentConnection(ws, req);
+      });
+    } catch {
+      socket.destroy();
+    }
+    return;
+  }
+  if (!req.url || !req.url.startsWith('/socket.io')) {
+    socket.destroy();
   }
 });
 

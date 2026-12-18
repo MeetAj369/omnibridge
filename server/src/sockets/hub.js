@@ -276,6 +276,14 @@ export function attachOmniHub(io) {
         const code = /^[A-Z0-9]{6}$/.test(requestedCode) ? requestedCode : generateRoomCode();
         const session = await createOrRefreshSession(code);
 
+        if (joinedRoom && joinedRoom !== code) {
+          socket.leave(joinedRoom);
+          if (clientMeta?.deviceId) {
+            await markDeviceOffline(joinedRoom, clientMeta.deviceId);
+            await broadcastRoomSnapshot(joinedRoom);
+          }
+        }
+
         joinedRoom = code;
         clientMeta = {
           deviceId: payload.device?.deviceId || `hub-${socket.id.slice(0, 6)}`,
@@ -310,6 +318,14 @@ export function attachOmniHub(io) {
         if (!session) {
           if (typeof ack === 'function') ack({ ok: false, error: 'Pairing code invalid or expired' });
           return;
+        }
+
+        if (joinedRoom && joinedRoom !== code) {
+          socket.leave(joinedRoom);
+          if (clientMeta?.deviceId) {
+            await markDeviceOffline(joinedRoom, clientMeta.deviceId);
+            await broadcastRoomSnapshot(joinedRoom);
+          }
         }
 
         // Cancel pending heartbeat auto-lock timer if mobile reconnected
@@ -415,7 +431,10 @@ export function attachOmniHub(io) {
     });
 
     socket.on('clipboard:push', async (payload = {}, ack) => {
-      if (!joinedRoom || typeof payload.text !== 'string') return;
+      if (!joinedRoom || typeof payload.text !== 'string') {
+        if (typeof ack === 'function') ack({ ok: false, error: 'Room not connected' });
+        return;
+      }
       const text = payload.text.slice(0, 8000);
       const entry = {
         text,
@@ -449,7 +468,10 @@ export function attachOmniHub(io) {
     });
 
     socket.on('rule:toggle', async (payload = {}, ack) => {
-      if (!joinedRoom) return;
+      if (!joinedRoom) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'Room not connected' });
+        return;
+      }
       const updated = await toggleRule(joinedRoom, payload.ruleKey, payload.enabled);
       await broadcastRoomSnapshot(joinedRoom);
       if (typeof ack === 'function') ack({ ok: Boolean(updated), rule: updated });
@@ -472,7 +494,10 @@ export function attachOmniHub(io) {
 
     // Hybrid Relay Fallback for File Teleport when college Wi-Fi/NAT blocks direct WebRTC
     socket.on('file:relay_start', (meta = {}, ack) => {
-      if (!joinedRoom) return;
+      if (!joinedRoom) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'Room reconnecting — please retry' });
+        return;
+      }
       if (Number(meta.size) > MAX_RELAY_BYTES) {
         if (typeof ack === 'function') {
           ack({ ok: false, error: 'Relay supports up to 100 MB; connect on same Wi-Fi for unlimited Direct P2P.' });
@@ -488,7 +513,10 @@ export function attachOmniHub(io) {
     });
 
     socket.on('file:relay_chunk', (payload = {}, ack) => {
-      if (!joinedRoom || !payload.transferId) return;
+      if (!joinedRoom || !payload.transferId) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'Transfer interrupted (room reconnecting)' });
+        return;
+      }
       socket.to(joinedRoom).emit('file:relay_chunk', {
         transferId: payload.transferId,
         index: payload.index,
@@ -498,7 +526,10 @@ export function attachOmniHub(io) {
     });
 
     socket.on('file:relay_end', (payload = {}, ack) => {
-      if (!joinedRoom || !payload.transferId) return;
+      if (!joinedRoom || !payload.transferId) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'Transfer interrupted' });
+        return;
+      }
       socket.to(joinedRoom).emit('file:relay_end', {
         transferId: payload.transferId
       });
@@ -612,6 +643,23 @@ export function attachOmniHub(io) {
           await broadcastRoomSnapshot(joinedRoom);
         }
       }
+    });
+
+    socket.on('room:leave', async (_payload, ack) => {
+      if (joinedRoom && clientMeta) {
+        const oldRoom = joinedRoom;
+        joinedRoom = null;
+        socket.leave(oldRoom);
+        await markDeviceOffline(oldRoom, clientMeta.deviceId);
+        await addLog({
+          roomCode: oldRoom,
+          kind: 'pairing',
+          summary: `${clientMeta.name} left room`,
+          fromDevice: clientMeta.name
+        });
+        await broadcastRoomSnapshot(oldRoom);
+      }
+      if (typeof ack === 'function') ack({ ok: true });
     });
 
     socket.on('disconnect', async () => {

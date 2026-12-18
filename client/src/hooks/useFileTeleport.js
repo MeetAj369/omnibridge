@@ -14,6 +14,29 @@ function toUint8Array(data) {
   return new Uint8Array(data);
 }
 
+function emitWithAck(socket, event, payload, timeoutMs = 10000) {
+  return new Promise((resolve) => {
+    if (!socket || !socket.connected) {
+      resolve({ ok: false, error: 'Connection lost' });
+      return;
+    }
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        resolve({ ok: false, error: 'Transfer timed out' });
+      }
+    }, timeoutMs);
+    socket.emit(event, payload, (res) => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        resolve(res || { ok: true });
+      }
+    });
+  });
+}
+
 /**
  * Hybrid WebRTC DataChannel file transfer with automatic encrypted Socket Relay fallback
  * and end-to-end SHA-256 verification.
@@ -32,6 +55,18 @@ export function useFileTeleport(socketRef, connected) {
   const pendingIceRef = useRef(new Map());
   const sendQueueRef = useRef([]);
   const processingQueueRef = useRef(false);
+  const objectUrlsRef = useRef([]);
+
+  useEffect(() => {
+    return () => {
+      objectUrlsRef.current.forEach((u) => {
+        try {
+          URL.revokeObjectURL(u);
+        } catch {}
+      });
+      objectUrlsRef.current = [];
+    };
+  }, []);
 
   useEffect(() => {
     const socket = socketRef.current;
@@ -52,6 +87,7 @@ export function useFileTeleport(socketRef, connected) {
       const speedMbps = Number(((totalLength / (1024 * 1024)) / (durationMs / 1000)).toFixed(2));
       const blob = new Blob([merged], { type: 'application/octet-stream' });
       const url = URL.createObjectURL(blob);
+      objectUrlsRef.current.push(url);
 
       setReceivedFiles((prev) => [
         {
@@ -253,7 +289,7 @@ export function useFileTeleport(socketRef, connected) {
     const startedAt = performance.now();
 
     const sendViaRelay = async () => {
-      const startRes = await new Promise((res) => socket.emit('file:relay_start', meta, res));
+      const startRes = await emitWithAck(socket, 'file:relay_start', meta);
       if (!startRes?.ok) {
         setErrorMsg(startRes?.error || 'Relay rejected file');
         setTransferState(null);
@@ -264,9 +300,16 @@ export function useFileTeleport(socketRef, connected) {
       let index = 0;
       while (offset < bytes.byteLength) {
         const slice = bytes.slice(offset, offset + RELAY_CHUNK_SIZE);
-        await new Promise((res) =>
-          socket.emit('file:relay_chunk', { transferId, index, chunk: slice }, res)
-        );
+        const chunkRes = await emitWithAck(socket, 'file:relay_chunk', {
+          transferId,
+          index,
+          chunk: slice
+        });
+        if (!chunkRes?.ok) {
+          setErrorMsg(chunkRes?.error || 'Connection interrupted during transfer');
+          setTransferState(null);
+          return;
+        }
         offset += slice.byteLength;
         index += 1;
         setTransferState({
@@ -277,7 +320,7 @@ export function useFileTeleport(socketRef, connected) {
         });
       }
 
-      await new Promise((res) => socket.emit('file:relay_end', { transferId }, res));
+      await emitWithAck(socket, 'file:relay_end', { transferId });
       const durationMs = Math.max(1, Math.round(performance.now() - startedAt));
       socket.emit('transfer:complete', {
         fileName: file.name,
@@ -345,7 +388,7 @@ export function useFileTeleport(socketRef, connected) {
         };
 
         pc.oniceconnectionstatechange = () => {
-          if (!switchedToRelay && pc.iceConnectionState === 'failed') {
+          if (!switchedToRelay && ['failed', 'disconnected'].includes(pc.iceConnectionState)) {
             clearTimeout(fallbackTimer);
             switchedToRelay = true;
             pc.close();
@@ -357,27 +400,50 @@ export function useFileTeleport(socketRef, connected) {
         dc.onopen = async () => {
           if (switchedToRelay) return;
           clearTimeout(fallbackTimer);
-          dc.send(JSON.stringify({ type: 'meta', meta }));
+          try {
+            dc.send(JSON.stringify({ type: 'meta', meta }));
 
-          let offset = 0;
-          while (offset < bytes.byteLength) {
-            if (dc.bufferedAmount > 256 * 1024) {
-              await new Promise((res) => {
-                dc.onbufferedamountlow = res;
+            let offset = 0;
+            while (offset < bytes.byteLength) {
+              if (dc.readyState !== 'open') throw new Error('DataChannel closed');
+              if (dc.bufferedAmount > 256 * 1024) {
+                await new Promise((res, rej) => {
+                  const clean = () => {
+                    dc.onbufferedamountlow = null;
+                    dc.removeEventListener('close', onDrop);
+                  };
+                  const onDrop = () => {
+                    clean();
+                    rej(new Error('DataChannel closed'));
+                  };
+                  dc.onbufferedamountlow = () => {
+                    clean();
+                    res();
+                  };
+                  dc.addEventListener('close', onDrop);
+                });
+              }
+              const slice = bytes.slice(offset, offset + P2P_CHUNK_SIZE);
+              dc.send(slice);
+              offset += slice.byteLength;
+              setTransferState({
+                direction: 'sending',
+                fileName: file.name,
+                percent: Math.round((offset / Math.max(1, bytes.byteLength)) * 100),
+                transport: 'webrtc-p2p'
               });
             }
-            const slice = bytes.slice(offset, offset + P2P_CHUNK_SIZE);
-            dc.send(slice);
-            offset += slice.byteLength;
-            setTransferState({
-              direction: 'sending',
-              fileName: file.name,
-              percent: Math.round((offset / Math.max(1, bytes.byteLength)) * 100),
-              transport: 'webrtc-p2p'
-            });
-          }
 
-          dc.send(JSON.stringify({ type: 'eof', transferId }));
+            dc.send(JSON.stringify({ type: 'eof', transferId }));
+          } catch {
+            if (!switchedToRelay) {
+              switchedToRelay = true;
+              try { pc.close(); } catch {}
+              activeSenderPcRef.current = null;
+              await runFallback();
+            }
+            return;
+          }
           const durationMs = Math.max(1, Math.round(performance.now() - startedAt));
           socket.emit('transfer:complete', {
             fileName: file.name,
