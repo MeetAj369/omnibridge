@@ -64,11 +64,11 @@ export function FileDropCard({
         <div className="flex items-center gap-2 min-w-0">
           <FileUp className="w-4 h-4 text-stone-500 dark:text-zinc-400 shrink-0" />
           <h3 className="text-sm font-semibold text-stone-900 dark:text-zinc-100 truncate">
-            Files ({directionLabel})
+            File Transfer
           </h3>
         </div>
         <span className="text-[11px] text-stone-500 dark:text-zinc-400 whitespace-nowrap shrink-0">
-          All formats · 100 MB Relay
+          {directionLabel} · 100 MB
         </span>
       </div>
 

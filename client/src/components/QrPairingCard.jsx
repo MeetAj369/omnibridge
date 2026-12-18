@@ -45,15 +45,15 @@ export function QrPairingCard({ code, networkInfo, onRotateCode }) {
       </p>
 
       <div className="flex items-center gap-4">
-        <div className="p-2.5 rounded-xl bg-white border border-stone-200 shrink-0">
+        <div className="p-2 rounded-xl bg-white border border-stone-200 shrink-0">
           <QRCodeSVG
             value={pairUrl}
-            size={124}
+            size={108}
             level="H"
             imageSettings={{
               src: '/brand/app-icon.png',
-              height: 26,
-              width: 26,
+              height: 24,
+              width: 24,
               excavate: true
             }}
           />
@@ -63,7 +63,7 @@ export function QrPairingCard({ code, networkInfo, onRotateCode }) {
           <div className="text-[11px] font-medium text-stone-500 dark:text-zinc-400">
             Pairing Code
           </div>
-          <div className="text-2xl sm:text-3xl font-mono font-semibold tracking-[0.18em] text-[#ea580c] dark:text-[#fb923c]">
+          <div className="text-xl xl:text-2xl font-mono font-semibold tracking-[0.14em] text-[#ea580c] dark:text-[#fb923c]">
             {code || '------'}
           </div>
           <div className="text-[11px] text-stone-500 dark:text-zinc-500">
