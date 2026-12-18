@@ -16,8 +16,8 @@ export function unwrapAngleDelta(current, previous) {
 export class GyroCursorFilter {
   constructor(options = {}) {
     this.sensitivity = options.sensitivity ?? 19;
-    this.deadZoneDeg = options.deadZoneDeg ?? 0.14;
-    this.smoothing = options.smoothing ?? 0.48;
+    this.deadZoneDeg = options.deadZoneDeg ?? 0.08;
+    this.smoothing = options.smoothing ?? 0.55;
     this.prevAlpha = null;
     this.prevBeta = null;
     this.vx = 0;
@@ -77,8 +77,8 @@ export class GyroCursorFilter {
   processRate(yawDegPerSec, pitchDegPerSec, dtSec = 0.016) {
     if (yawDegPerSec == null || pitchDegPerSec == null) return { dx: 0, dy: 0 };
     const dt = Math.max(0.004, Math.min(0.08, dtSec));
-    let rawYaw = -yawDegPerSec * dt;
-    let rawPitch = -pitchDegPerSec * dt;
+    let rawYaw = -yawDegPerSec * dt * 1.45;
+    let rawPitch = -pitchDegPerSec * dt * 1.45;
 
     if (Math.abs(rawYaw) < this.deadZoneDeg * 0.6) rawYaw = 0;
     if (Math.abs(rawPitch) < this.deadZoneDeg * 0.6) rawPitch = 0;

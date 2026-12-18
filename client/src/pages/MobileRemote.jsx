@@ -72,6 +72,7 @@ export function MobileRemote({
     () => profile.capabilities.gyroAirMouse && !profile.capabilities.gyroNeedsPermissionTap
   );
   const [clutchActive, setClutchActive] = useState(false);
+  const [aimLocked, setAimLocked] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [kbOpen, setKbOpen] = useState(false);
   const [kbLiveText, setKbLiveText] = useState('');
@@ -126,27 +127,38 @@ export function MobileRemote({
   const miniPipVideoRef = useRef(null);
   const pipDragRef = useRef({ active: false, offsetX: 0, offsetY: 0 });
 
-  // Sub-pixel floating accumulator so slow small finger moves never round to 0
+  // Sub-pixel floating accumulators so Android Chrome 90/120Hz moves never drop or flood Socket.io
   const mouseAccumRef = useRef({ dx: 0, dy: 0 });
+  const scrollAccumRef = useRef(0);
 
   useEffect(() => {
-    const flushIntervalMs = directActive ? 12 : 16;
+    const flushIntervalMs = directActive ? 12 : 32;
     const timer = setInterval(() => {
       const accum = mouseAccumRef.current;
       const sendX = Math.trunc(accum.dx);
       const sendY = Math.trunc(accum.dy);
-      if (sendX === 0 && sendY === 0) return;
+      if (sendX !== 0 || sendY !== 0) {
+        accum.dx -= sendX;
+        accum.dy -= sendY;
+        const clampedX = Math.max(-220, Math.min(220, sendX));
+        const clampedY = Math.max(-220, Math.min(220, sendY));
+        if (!sendDirect({ t: 'm', dx: clampedX, dy: clampedY })) {
+          const socket = socketRef.current;
+          if (socket && socket.connected) {
+            socket.volatile.emit('spatial:mouse_move', { dx: clampedX, dy: clampedY });
+          }
+        }
+      }
 
-      accum.dx -= sendX;
-      accum.dy -= sendY;
-
-      const clampedX = Math.max(-220, Math.min(220, sendX));
-      const clampedY = Math.max(-220, Math.min(220, sendY));
-
-      if (!sendDirect({ t: 'm', dx: clampedX, dy: clampedY })) {
-        const socket = socketRef.current;
-        if (socket && socket.connected) {
-          socket.volatile.emit('spatial:mouse_move', { dx: clampedX, dy: clampedY });
+      const scrollStep = Math.trunc(scrollAccumRef.current);
+      if (scrollStep !== 0) {
+        scrollAccumRef.current -= scrollStep;
+        const clampedScroll = Math.max(-60, Math.min(60, scrollStep));
+        if (!sendDirect({ t: 's', dy: clampedScroll })) {
+          const socket = socketRef.current;
+          if (socket && socket.connected) {
+            socket.volatile.emit('spatial:mouse_scroll', { dy: clampedScroll });
+          }
         }
       }
     }, flushIntervalMs);
@@ -157,6 +169,10 @@ export function MobileRemote({
   function queueMouseDelta(dx, dy) {
     mouseAccumRef.current.dx += dx;
     mouseAccumRef.current.dy += dy;
+  }
+
+  function queueScrollDelta(dy) {
+    scrollAccumRef.current += dy;
   }
 
   useEffect(() => {
@@ -188,11 +204,25 @@ export function MobileRemote({
   }, [gyroSensitivity]);
 
   useEffect(() => {
-    clutchRef.current = clutchActive;
-    if (clutchActive) {
+    const active = clutchActive || aimLocked;
+    clutchRef.current = active;
+    if (active) {
       gyroFilterRef.current.reset();
     }
-  }, [clutchActive]);
+  }, [clutchActive, aimLocked]);
+
+  // Keep Android/iOS screen awake while camera broadcast or Air-Mouse aim lock is active
+  useEffect(() => {
+    let sentinel = null;
+    if ((camStreaming || aimLocked) && navigator.wakeLock?.request) {
+      navigator.wakeLock.request('screen').then((s) => {
+        sentinel = s;
+      }).catch(() => {});
+    }
+    return () => {
+      if (sentinel) sentinel.release().catch(() => {});
+    };
+  }, [camStreaming, aimLocked]);
 
   useEffect(() => {
     if (!joinedCode || !connected) return;
@@ -444,10 +474,8 @@ export function MobileRemote({
     if (!prev) return;
     if (!e.buttons && e.pointerType === 'mouse') return;
 
-    const samples = e.nativeEvent?.getCoalescedEvents?.();
-    const lastSample = samples && samples.length > 0 ? samples[samples.length - 1] : e;
-    const curX = lastSample.clientX;
-    const curY = lastSample.clientY;
+    const curX = e.clientX;
+    const curY = e.clientY;
     const rawDx = curX - prev.x;
     const rawDy = curY - prev.y;
     ptrs.set(e.pointerId, { x: curX, y: curY });
@@ -459,25 +487,18 @@ export function MobileRemote({
       const avgY = (vals[0].y + vals[1].y) / 2;
       const dyTwo = avgY - g.lastTwoY;
       g.lastTwoY = avgY;
-      if (Math.abs(dyTwo) > 1.2) {
+      if (Math.abs(dyTwo) > 2.5) {
         g.twoFingerMoved = true;
         g.moved = true;
       }
-      g.scrollAccum += dyTwo * -1.5;
-      const step = Math.trunc(g.scrollAccum);
-      if (step !== 0) {
-        g.scrollAccum -= step;
-        if (!sendDirect({ t: 's', dy: step })) {
-          socketRef.current?.volatile.emit('spatial:mouse_scroll', { dy: step });
-        }
-      }
+      queueScrollDelta(dyTwo * -1.1);
       return;
     }
 
     // Prevent cursor jump after lifting 1 finger from a 2-finger gesture
     if (g.maxPointers > 1) return;
 
-    if (Math.hypot(curX - g.startX, curY - g.startY) > 4) {
+    if (Math.hypot(curX - g.startX, curY - g.startY) > 12) {
       g.moved = true;
     }
 
@@ -495,9 +516,9 @@ export function MobileRemote({
       const g = gestureRef.current;
       const elapsed = performance.now() - g.startTime;
       if (e.type !== 'pointercancel') {
-        if (g.maxPointers === 2 && !g.twoFingerMoved && elapsed < 340) {
+        if (g.maxPointers === 2 && !g.twoFingerMoved && elapsed < 360) {
           sendMouseClick('right');
-        } else if (g.maxPointers === 1 && !g.moved && elapsed < 240) {
+        } else if (g.maxPointers === 1 && !g.moved && elapsed < 300) {
           sendMouseClick('left');
         }
       }
@@ -514,14 +535,9 @@ export function MobileRemote({
 
   function onScrollMove(e) {
     if (!scrollStateRef.current.active) return;
-    const dy = (e.clientY - scrollStateRef.current.lastY) * -2.2;
+    const dy = (e.clientY - scrollStateRef.current.lastY) * -1.6;
     scrollStateRef.current.lastY = e.clientY;
-    const step = Math.round(dy);
-    if (step !== 0) {
-      if (!sendDirect({ t: 's', dy: step })) {
-        socketRef.current?.emit('spatial:mouse_scroll', { dy: step });
-      }
-    }
+    queueScrollDelta(dy);
   }
 
   function onScrollUp() {
@@ -617,7 +633,7 @@ export function MobileRemote({
   const activePreset = getCameraPreset(qualityId);
 
   return (
-    <div className="min-h-screen app-bg text-slate-900 dark:text-slate-100 flex flex-col select-none">
+    <div className="h-[100dvh] overflow-hidden app-bg text-stone-900 dark:text-zinc-100 flex flex-col select-none">
       {/* Top Remote Bar (safe-area padded for iPhone & Android cutouts) */}
       <header className="px-4 pb-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] border-b border-[#e5e3dc] dark:border-[#27272a] bg-white dark:bg-[#161618] flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -694,16 +710,17 @@ export function MobileRemote({
       )}
 
       {/* Main Controller Body */}
-      <div className="flex-1 p-3 flex flex-col gap-3 max-w-md w-full mx-auto overflow-y-auto">
+      <div className="flex-1 min-h-0 p-3 flex flex-col gap-3 max-w-md w-full mx-auto overflow-y-auto overscroll-contain">
         {activeTab === 'control' && (
           <>
-            <div className="flex gap-2 flex-1 min-h-[240px]">
+            <div className="flex gap-2 flex-1 min-h-[190px]">
               <div
                 onPointerDown={onPadPointerDown}
                 onPointerMove={onPadPointerMove}
                 onPointerUp={onPadPointerUp}
                 onPointerCancel={onPadPointerUp}
                 onLostPointerCapture={onPadPointerUp}
+                onContextMenu={(e) => e.preventDefault()}
                 style={{ touchAction: 'none' }}
                 className="flex-1 rounded-xl glass-panel flex flex-col items-center justify-center p-4 active:border-orange-500"
               >
@@ -723,6 +740,7 @@ export function MobileRemote({
                 onPointerUp={onScrollUp}
                 onPointerCancel={onScrollUp}
                 onLostPointerCapture={onScrollUp}
+                onContextMenu={(e) => e.preventDefault()}
                 style={{ touchAction: 'none' }}
                 className="w-12 rounded-xl glass-panel flex flex-col items-center justify-center text-[10px] font-semibold text-stone-500 dark:text-zinc-400 tracking-wider"
               >
@@ -875,48 +893,69 @@ export function MobileRemote({
               )}
             </div>
 
-            <div className="glass-panel rounded-2xl p-3.5 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5 text-xs font-bold">
-                  <Compass className="w-4 h-4 text-amber-500" />
-                  Air-Mouse (Wave Phone to Point)
+            <div className="glass-panel rounded-xl p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold">
+                  <Compass className="w-4 h-4 text-stone-500 dark:text-zinc-400" />
+                  Air-Mouse
                 </div>
-                <button
-                  onClick={() => gyroFilterRef.current.reset()}
-                  className="text-[11px] text-slate-500 dark:text-slate-400 inline-flex items-center gap-1"
-                >
-                  <RotateCcw className="w-3 h-3" /> Center
-                </button>
+                <div className="flex items-center gap-2">
+                  {gyroReady && window.isSecureContext && (
+                    <button
+                      type="button"
+                      onClick={() => setAimLocked((v) => !v)}
+                      className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border cursor-pointer ${
+                        aimLocked
+                          ? 'bg-[#ea580c] border-[#ea580c] text-white'
+                          : 'glass-pill text-stone-600 dark:text-zinc-300'
+                      }`}
+                    >
+                      {aimLocked ? 'Aim Lock ON' : 'Aim Lock'}
+                    </button>
+                  )}
+                  <button
+                    onClick={() => gyroFilterRef.current.reset()}
+                    className="text-[11px] text-stone-500 dark:text-zinc-400 inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3" /> Center
+                  </button>
+                </div>
               </div>
 
               {!window.isSecureContext ? (
-                <div className="text-[11px] text-amber-800 dark:text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-xl p-2.5">
-                  Touchpad works now! Open over HTTPS (like Render) to unlock Air-Mouse motion.
+                <div className="text-[11px] text-stone-600 dark:text-zinc-400 surface-well rounded-lg p-2.5">
+                  Touchpad works now; HTTPS is required for phone motion sensors.
                 </div>
               ) : !gyroReady ? (
                 <button
                   onClick={requestIosMotionPermission}
-                  className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold"
+                  className="w-full py-2.5 rounded-lg bg-[#ea580c] hover:bg-[#c2410c] text-white text-xs font-semibold"
                 >
                   Tap to Allow Motion Control
                 </button>
               ) : (
                 <>
                   <button
-                    onPointerDown={() => setClutchActive(true)}
+                    onPointerDown={(e) => {
+                      try {
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                      } catch {}
+                      setClutchActive(true);
+                    }}
                     onPointerUp={() => setClutchActive(false)}
                     onPointerCancel={() => setClutchActive(false)}
-                    onPointerLeave={() => setClutchActive(false)}
+                    onLostPointerCapture={() => setClutchActive(false)}
+                    onContextMenu={(e) => e.preventDefault()}
                     style={{ touchAction: 'none' }}
-                    className={`w-full py-4 rounded-xl font-bold text-xs sm:text-sm transition-all border ${
-                      clutchActive
-                        ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-[0_0_25px_rgba(245,158,11,0.45)]'
-                        : 'bg-slate-100 dark:bg-slate-900 text-amber-700 dark:text-amber-300 border-amber-500/40'
+                    className={`w-full py-3.5 rounded-lg font-semibold text-xs transition border ${
+                      clutchActive || aimLocked
+                        ? 'bg-[#ea580c] text-white border-[#ea580c]'
+                        : 'surface-well text-stone-800 dark:text-zinc-200'
                     }`}
                   >
-                    {clutchActive ? 'AIMING NOW — MOVE PHONE IN AIR' : 'HOLD & WAVE PHONE TO MOVE MOUSE'}
+                    {clutchActive || aimLocked ? 'Aiming — Wave Phone to Move Cursor' : 'Hold & Wave Phone to Move Mouse'}
                   </button>
-                  <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400 gap-3">
+                  <div className="flex items-center justify-between text-[11px] text-stone-600 dark:text-zinc-400 gap-3">
                     <span>Air Speed</span>
                     <input
                       type="range"
@@ -924,14 +963,14 @@ export function MobileRemote({
                       max="36"
                       value={gyroSensitivity}
                       onChange={(e) => setGyroSensitivity(Number(e.target.value))}
-                      className="flex-1 accent-amber-500"
+                      className="flex-1 accent-[#ea580c]"
                     />
                     <span className="font-mono w-6 text-right">{gyroSensitivity}</span>
                   </div>
                 </>
               )}
 
-              <div className="flex items-center justify-between text-[11px] text-slate-600 dark:text-slate-400 gap-3">
+              <div className="flex items-center justify-between text-[11px] text-stone-600 dark:text-zinc-400 gap-3">
                 <span>Touch Speed</span>
                 <input
                   type="range"
@@ -940,7 +979,7 @@ export function MobileRemote({
                   step="0.2"
                   value={sensitivity}
                   onChange={(e) => setSensitivity(Number(e.target.value))}
-                  className="flex-1 accent-amber-500"
+                  className="flex-1 accent-[#ea580c]"
                 />
                 <span className="font-mono w-6 text-right">{sensitivity}x</span>
               </div>
@@ -1075,27 +1114,53 @@ export function MobileRemote({
                 </button>
               </div>
 
-              <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+              <div className="space-y-2 pt-2 border-t border-stone-200 dark:border-zinc-800">
                 <textarea
                   rows={3}
                   value={clipDraft}
                   onChange={(e) => setClipDraft(e.target.value)}
                   placeholder="Paste any link or note to send to laptop..."
-                  className="w-full rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 p-2.5 text-xs focus:outline-none focus:border-amber-500"
+                  className="w-full rounded-lg surface-well p-2.5 text-xs focus:outline-none focus:border-orange-500 select-text"
                 />
-                <button
-                  onClick={() => {
-                    if (!clipDraft.trim()) return;
-                    socketRef.current?.emit('clipboard:push', { text: clipDraft.trim() }, () => {
-                      flashMessage('Sent to Laptop!');
-                      setClipDraft('');
-                    });
-                  }}
-                  className="w-full py-2.5 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs inline-flex items-center justify-center gap-1.5"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  Send Text to Laptop
-                </button>
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const txt = await navigator.clipboard.readText();
+                        if (txt) {
+                          setClipDraft(txt);
+                        } else {
+                          flashMessage('Clipboard is empty');
+                        }
+                      } catch {
+                        flashMessage('Tap input and paste manually');
+                      }
+                    }}
+                    className="py-2.5 rounded-lg glass-pill text-stone-700 dark:text-zinc-200 font-semibold text-xs inline-flex items-center justify-center gap-1"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    Paste
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!clipDraft.trim()) return;
+                      socketRef.current?.emit('clipboard:push', { text: clipDraft.trim() }, (res) => {
+                        if (res?.ok) {
+                          flashMessage('Sent to PC clipboard');
+                          setClipDraft('');
+                        } else {
+                          flashMessage(res?.error || 'Could not send clipboard');
+                        }
+                      });
+                    }}
+                    className="col-span-2 py-2.5 rounded-lg bg-[#ea580c] hover:bg-[#c2410c] text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    Send to PC Clipboard
+                  </button>
+                </div>
               </div>
             </div>
           </div>

@@ -64,6 +64,9 @@ export function useContinuityCamera(socketRef, connected, role = 'receiver') {
       try {
         relayVideoRef.current.pause();
         relayVideoRef.current.srcObject = null;
+        if (relayVideoRef.current.parentNode) {
+          relayVideoRef.current.parentNode.removeChild(relayVideoRef.current);
+        }
       } catch {}
       relayVideoRef.current = null;
     }
@@ -91,6 +94,10 @@ export function useContinuityCamera(socketRef, connected, role = 'receiver') {
     const hiddenVideo = document.createElement('video');
     hiddenVideo.muted = true;
     hiddenVideo.playsInline = true;
+    hiddenVideo.autoplay = true;
+    hiddenVideo.setAttribute('playsinline', '');
+    hiddenVideo.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:2px;height:2px;opacity:0.01;pointer-events:none;';
+    document.body.appendChild(hiddenVideo);
     hiddenVideo.srcObject = stream;
     relayVideoRef.current = hiddenVideo;
     hiddenVideo.play().catch(() => {});
@@ -184,7 +191,7 @@ export function useContinuityCamera(socketRef, connected, role = 'receiver') {
       }
     };
 
-    // If WebRTC P2P cannot connect across NAT within 3.5s, fall back to Relay Frames automatically
+    // If WebRTC P2P cannot connect across NAT within 2.5s, fall back to Relay Frames automatically
     fallbackTimerRef.current = setTimeout(() => {
       if (
         streamingRef.current &&
@@ -194,7 +201,7 @@ export function useContinuityCamera(socketRef, connected, role = 'receiver') {
       ) {
         startRelaySender(localStreamRef.current, qualityRef.current);
       }
-    }, 3500);
+    }, 2500);
 
     const track = stream.getVideoTracks()[0];
     const settings = track?.getSettings?.() || {};
@@ -383,17 +390,22 @@ export function useContinuityCamera(socketRef, connected, role = 'receiver') {
 
     try {
       stopRelaySender();
+      const hadStream = Boolean(localStreamRef.current);
       if (localStreamRef.current) {
         localStreamRef.current.getTracks().forEach((t) => t.stop());
         localStreamRef.current = null;
       }
       cleanupPeer();
+      if (hadStream) {
+        // Give Android Camera2 HAL a brief moment to release lens lock before switching
+        await new Promise((r) => setTimeout(r, 150));
+      }
 
       let stream = null;
       try {
         stream = await navigator.mediaDevices.getUserMedia({
           video: {
-            facingMode: nextFacing,
+            facingMode: { ideal: nextFacing },
             width: { ideal: preset.width },
             height: { ideal: preset.height },
             frameRate: { ideal: preset.fps }
@@ -401,11 +413,14 @@ export function useContinuityCamera(socketRef, connected, role = 'receiver') {
           audio: false
         });
       } catch {
-        // Fallback for Android devices that reject strict resolution constraints
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: nextFacing },
-          audio: false
-        });
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: nextFacing } },
+            audio: false
+          });
+        } catch {
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        }
       }
 
       localStreamRef.current = stream;

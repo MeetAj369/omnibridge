@@ -375,7 +375,7 @@ export function useFileTeleport(socketRef, connected) {
             activeSenderPcRef.current = null;
             runFallback();
           }
-        }, 3500);
+        }, 2200);
 
         pc.onicecandidate = (ev) => {
           if (ev.candidate) {
