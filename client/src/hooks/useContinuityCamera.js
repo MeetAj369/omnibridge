@@ -156,7 +156,27 @@ export function useContinuityCamera(socketRef, connected, role = 'receiver') {
     const pc = new RTCPeerConnection(ICE_CONFIG);
     pcRef.current = pc;
 
-    stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+    stream.getTracks().forEach((track) => {
+      if (track.kind === 'video' && 'contentHint' in track) {
+        try {
+          track.contentHint = 'detail';
+        } catch {}
+      }
+      const sender = pc.addTrack(track, stream);
+      // Prevent WebRTC congestion control from silently halving resolution (e.g. 1080p -> 540p)
+      if (track.kind === 'video' && typeof sender?.getParameters === 'function') {
+        try {
+          const params = sender.getParameters() || {};
+          params.degradationPreference = 'maintain-resolution';
+          if (!params.encodings || params.encodings.length === 0) {
+            params.encodings = [{}];
+          }
+          params.encodings[0].maxBitrate = preset.maxBitrate || 6_000_000;
+          params.encodings[0].maxFramerate = preset.fps || 30;
+          sender.setParameters(params).catch(() => {});
+        } catch {}
+      }
+    });
 
     pc.onicecandidate = (ev) => {
       if (ev.candidate) {
@@ -401,13 +421,18 @@ export function useContinuityCamera(socketRef, connected, role = 'receiver') {
         await new Promise((r) => setTimeout(r, 150));
       }
 
+      const isPortraitPhone =
+        typeof window !== 'undefined' && window.innerHeight > window.innerWidth;
+      const reqW = isPortraitPhone ? preset.height : preset.width;
+      const reqH = isPortraitPhone ? preset.width : preset.height;
+
       let stream = null;
       try {
         stream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: { ideal: nextFacing },
-            width: { ideal: preset.width },
-            height: { ideal: preset.height },
+            width: { ideal: reqW },
+            height: { ideal: reqH },
             frameRate: { ideal: preset.fps }
           },
           audio: false

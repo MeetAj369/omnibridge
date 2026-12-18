@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Camera,
+  ChevronDown,
+  ChevronUp,
   Download,
   ExternalLink,
+  HelpCircle,
   Info,
   Maximize2,
   Move,
@@ -28,11 +31,14 @@ export function CameraStudioCard({
   const relayPipCanvasRef = useRef(null);
   const relayPipVideoRef = useRef(null);
   const miniPipVideoRef = useRef(null);
+  const stageVideoRef = useRef(null);
 
   const [liveDims, setLiveDims] = useState({ w: 0, h: 0 });
   const [measuredFps, setMeasuredFps] = useState(0);
   const [miniPipOpen, setMiniPipOpen] = useState(false);
   const [miniPipLarge, setMiniPipLarge] = useState(false);
+  const [stageViewOpen, setStageViewOpen] = useState(false);
+  const [showUsageHelp, setShowUsageHelp] = useState(false);
   const [osPipActive, setOsPipActive] = useState(false);
   const [pipNotice, setPipNotice] = useState('');
 
@@ -85,6 +91,32 @@ export function CameraStudioCard({
     };
   }, [remoteStream, miniPipOpen]);
 
+  // Keep Stage View video synced via cloned stream so clean full-window capture works for OBS / Meet
+  useEffect(() => {
+    const stg = stageVideoRef.current;
+    if (!stg) return;
+    let cloned = null;
+    if (stageViewOpen && remoteStream) {
+      cloned = remoteStream.clone();
+      stg.srcObject = cloned;
+      stg.play().catch(() => {});
+    } else {
+      stg.srcObject = null;
+    }
+    return () => {
+      if (cloned) cloned.getTracks().forEach((t) => t.stop());
+    };
+  }, [remoteStream, stageViewOpen]);
+
+  useEffect(() => {
+    if (!stageViewOpen) return;
+    function onKey(e) {
+      if (e.key === 'Escape') setStageViewOpen(false);
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [stageViewOpen]);
+
   // Track native OS PiP events cleanly
   useEffect(() => {
     const v = videoRef.current;
@@ -118,6 +150,13 @@ export function CameraStudioCard({
 
     function countFrame() {
       frames += 1;
+      if (video.videoWidth && video.videoHeight) {
+        setLiveDims((prev) =>
+          prev.w === video.videoWidth && prev.h === video.videoHeight
+            ? prev
+            : { w: video.videoWidth, h: video.videoHeight }
+        );
+      }
       const now = performance.now();
       if (now - lastTick >= 1000) {
         setMeasuredFps(frames);
@@ -319,14 +358,22 @@ export function CameraStudioCard({
                 });
               }
             }}
-            className={`w-full h-full object-cover ${hasVideo ? 'block' : 'hidden'}`}
+            onResize={() => {
+              if (videoRef.current?.videoWidth) {
+                setLiveDims({
+                  w: videoRef.current.videoWidth,
+                  h: videoRef.current.videoHeight
+                });
+              }
+            }}
+            className={`w-full h-full object-contain ${hasVideo ? 'block' : 'hidden'}`}
           />
 
           {hasRelay && (
             <img
               src={relayFrameUrl}
               alt="Live phone camera relay"
-              className="w-full h-full object-cover"
+              className="w-full h-full object-contain"
             />
           )}
 
@@ -374,28 +421,37 @@ export function CameraStudioCard({
         )}
 
         {isLive && (
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <button
+              onClick={() => setStageViewOpen(true)}
+              className="py-2.5 px-2 rounded-lg surface-well hover:bg-stone-200/70 dark:hover:bg-zinc-800 text-stone-800 dark:text-zinc-100 text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer transition"
+              title="Clean borderless view for OBS Virtual Camera or Meet screen sharing"
+            >
+              <Maximize2 className="w-3.5 h-3.5 text-[#ea580c] dark:text-[#fb923c]" />
+              Stage
+            </button>
+
             <button
               onClick={() => setMiniPipOpen((v) => !v)}
-              className="py-2.5 px-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-slate-800 dark:hover:bg-slate-700 text-white text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+              className="py-2.5 px-2 rounded-lg bg-[#171614] hover:bg-stone-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-950 text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer transition"
             >
-              <PictureInPicture2 className="w-3.5 h-3.5 text-amber-400" />
+              <PictureInPicture2 className="w-3.5 h-3.5" />
               {miniPipOpen ? 'Hide Float' : 'Float Mini'}
             </button>
 
             {supportsNativeOsPip && (
               <button
                 onClick={toggleBrowserOsPip}
-                className="py-2.5 px-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer"
+                className="py-2.5 px-2 rounded-lg surface-well hover:bg-stone-200/70 dark:hover:bg-zinc-800 text-stone-800 dark:text-zinc-100 text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer transition"
               >
-                <ExternalLink className="w-3.5 h-3.5 text-amber-500" />
+                <ExternalLink className="w-3.5 h-3.5 text-[#ea580c] dark:text-[#fb923c]" />
                 {osPipActive ? 'Exit Pop' : 'Pop-Out'}
               </button>
             )}
 
             <button
               onClick={captureSnapshot}
-              className={`${supportsNativeOsPip ? '' : 'col-span-2'} py-2.5 px-2 rounded-lg bg-[#ea580c] hover:bg-[#c2410c] text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer`}
+              className={`${supportsNativeOsPip ? '' : 'col-span-2'} py-2.5 px-2 rounded-lg bg-[#ea580c] hover:bg-[#c2410c] text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer transition`}
             >
               <Camera className="w-3.5 h-3.5" />
               Snapshot
@@ -403,7 +459,71 @@ export function CameraStudioCard({
             </button>
           </div>
         )}
+
+        <div className="pt-1 border-t border-stone-200 dark:border-zinc-800">
+          <button
+            type="button"
+            onClick={() => setShowUsageHelp((v) => !v)}
+            className="w-full flex items-center justify-between text-[11px] font-medium text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-zinc-100 py-1 cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <HelpCircle className="w-3.5 h-3.5 text-[#ea580c] dark:text-[#fb923c]" />
+              How to use in Meet, Zoom, Interviews &amp; Lab Demos
+            </span>
+            {showUsageHelp ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </button>
+
+          {showUsageHelp && (
+            <div className="mt-2 rounded-xl surface-well p-3 space-y-2 text-[11px] text-stone-600 dark:text-zinc-300 leading-relaxed">
+              <div>
+                <strong className="text-stone-900 dark:text-zinc-100">1. Lab Demos &amp; Whiteboard (Meet / Zoom / Teams):</strong>{' '}
+                Tap <strong>Start Back Cam</strong> on your phone → click <strong>Pop-Out</strong> or <strong>Stage</strong> → in your call click <strong>Share Screen / Window</strong> and pick OmniBridge.
+              </div>
+              <div>
+                <strong className="text-stone-900 dark:text-zinc-100">2. Interviews as a Webcam (OBS Virtual Camera):</strong>{' '}
+                Open <strong>Stage</strong> for borderless video → in <strong>OBS Studio</strong> add <em>Window Capture</em> → click <strong>Start Virtual Camera</strong> → select <em>OBS Virtual Camera</em> in Zoom, Meet, or Teams.
+              </div>
+              <div className="text-[10px] text-stone-500 dark:text-zinc-400">
+                Tip: Hold your phone sideways for 16:9 landscape; Back Cam unlocks up to 4K while some phone selfie cameras and Wi-Fi links settle at 720p–1080p.
+              </div>
+            </div>
+          )}
+        </div>
       </div>
+
+      {/* Clean Borderless Stage View (for OBS Window Capture or Meet/Zoom Screen Share) */}
+      {stageViewOpen && isLive && (
+        <div
+          onClick={() => setStageViewOpen(false)}
+          className="fixed inset-0 z-50 bg-black flex items-center justify-center p-2"
+        >
+          <button
+            type="button"
+            onClick={() => setStageViewOpen(false)}
+            className="fixed top-4 right-4 z-50 px-3 py-1.5 rounded-full bg-zinc-900/80 hover:bg-zinc-800 border border-zinc-700 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+            Exit Stage (ESC)
+          </button>
+          {hasVideo ? (
+            <video
+              ref={stageVideoRef}
+              onClick={(e) => e.stopPropagation()}
+              playsInline
+              autoPlay
+              muted
+              className="max-w-full max-h-full w-full h-full object-contain"
+            />
+          ) : (
+            <img
+              src={relayFrameUrl}
+              onClick={(e) => e.stopPropagation()}
+              alt="Clean Camera Stage View"
+              className="max-w-full max-h-full w-full h-full object-contain"
+            />
+          )}
+        </div>
+      )}
 
       {/* Draggable & Resizable Floating Mini-PiP (Guaranteed across ALL devices & browsers) */}
       {miniPipOpen && isLive && (
@@ -413,7 +533,7 @@ export function CameraStudioCard({
               ? { left: `${pipPos.x}px`, top: `${pipPos.y}px` }
               : { right: '16px', bottom: '16px' }
           }
-          className={`fixed z-50 rounded-2xl overflow-hidden shadow-2xl border-2 border-amber-500/80 bg-slate-950 transition-[width] ${
+          className={`fixed z-50 rounded-2xl overflow-hidden shadow-2xl border-2 border-[#ea580c] bg-zinc-950 transition-[width] ${
             miniPipLarge ? 'w-96' : 'w-64'
           }`}
         >
@@ -423,10 +543,10 @@ export function CameraStudioCard({
             onPointerUp={stopDrag}
             onPointerCancel={stopDrag}
             style={{ touchAction: 'none' }}
-            className="px-3 py-1.5 bg-slate-900/95 flex items-center justify-between text-[11px] text-slate-200 cursor-grab active:cursor-grabbing"
+            className="px-3 py-1.5 bg-zinc-900 flex items-center justify-between text-[11px] text-zinc-200 cursor-grab active:cursor-grabbing"
           >
             <span className="font-semibold flex items-center gap-1.5">
-              <Move className="w-3 h-3 text-amber-400" />
+              <Move className="w-3 h-3 text-[#fb923c]" />
               PiP · {actualTier}
             </span>
             <div className="flex items-center gap-1">
@@ -436,7 +556,7 @@ export function CameraStudioCard({
                   e.stopPropagation();
                   setMiniPipLarge((v) => !v);
                 }}
-                className="p-0.5 rounded hover:bg-slate-800 cursor-pointer"
+                className="p-0.5 rounded hover:bg-zinc-800 cursor-pointer"
                 title="Resize PiP"
               >
                 <Maximize2 className="w-3 h-3" />
@@ -447,7 +567,7 @@ export function CameraStudioCard({
                   e.stopPropagation();
                   setMiniPipOpen(false);
                 }}
-                className="p-0.5 rounded hover:bg-slate-800 cursor-pointer"
+                className="p-0.5 rounded hover:bg-zinc-800 cursor-pointer"
                 title="Close PiP"
               >
                 <X className="w-3.5 h-3.5" />
@@ -456,9 +576,9 @@ export function CameraStudioCard({
           </div>
           <div className="aspect-video bg-black">
             {hasVideo ? (
-              <video ref={miniPipVideoRef} playsInline autoPlay muted className="w-full h-full object-cover" />
+              <video ref={miniPipVideoRef} playsInline autoPlay muted className="w-full h-full object-contain" />
             ) : (
-              <img src={relayFrameUrl} alt="Mini PiP stream" className="w-full h-full object-cover" />
+              <img src={relayFrameUrl} alt="Mini PiP stream" className="w-full h-full object-contain" />
             )}
           </div>
         </div>
