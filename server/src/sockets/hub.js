@@ -55,6 +55,7 @@ function clamp(num, min, max) {
 export function attachOmniHub(io) {
   const roomAgents = new Map(); // roomCode -> agentInfo
   const socketToRoomAgent = new Map(); // socketId -> roomCode | '__GLOBAL__'
+  const activeDeviceSockets = new Map(); // `${roomCode}:${deviceId}` -> Set<socketId>
   let globalAgent = null; // Optional single-tenant HOST_AGENT_SECRET fallback
   const roomClipboard = new Map(); // roomCode -> { text, fromDevice, updatedAt }
   const roomMobileTelemetry = new Map(); // roomCode -> { batteryPercent, isCharging, networkType, updatedAt }
@@ -133,6 +134,30 @@ export function attachOmniHub(io) {
         agent.rawWs.send(JSON.stringify(wire));
       } catch {}
     }
+  }
+
+  function trackDeviceSocket(roomCode, deviceId, socketId) {
+    if (!roomCode || !deviceId) return;
+    const key = `${roomCode}:${deviceId}`;
+    let set = activeDeviceSockets.get(key);
+    if (!set) {
+      set = new Set();
+      activeDeviceSockets.set(key, set);
+    }
+    set.add(socketId);
+  }
+
+  function untrackDeviceSocket(roomCode, deviceId, socketId) {
+    if (!roomCode || !deviceId) return true;
+    const key = `${roomCode}:${deviceId}`;
+    const set = activeDeviceSockets.get(key);
+    if (!set) return true;
+    set.delete(socketId);
+    if (set.size === 0) {
+      activeDeviceSockets.delete(key);
+      return true;
+    }
+    return false;
   }
 
   function emitHostStatusForAgent(roomCode) {
@@ -278,7 +303,7 @@ export function attachOmniHub(io) {
 
         if (joinedRoom && joinedRoom !== code) {
           socket.leave(joinedRoom);
-          if (clientMeta?.deviceId) {
+          if (clientMeta?.deviceId && untrackDeviceSocket(joinedRoom, clientMeta.deviceId, socket.id)) {
             await markDeviceOffline(joinedRoom, clientMeta.deviceId);
             await broadcastRoomSnapshot(joinedRoom);
           }
@@ -296,6 +321,7 @@ export function attachOmniHub(io) {
         };
 
         socket.join(code);
+        trackDeviceSocket(code, clientMeta.deviceId, socket.id);
         await upsertDevice(code, clientMeta);
         await addLog({
           roomCode: code,
@@ -322,7 +348,7 @@ export function attachOmniHub(io) {
 
         if (joinedRoom && joinedRoom !== code) {
           socket.leave(joinedRoom);
-          if (clientMeta?.deviceId) {
+          if (clientMeta?.deviceId && untrackDeviceSocket(joinedRoom, clientMeta.deviceId, socket.id)) {
             await markDeviceOffline(joinedRoom, clientMeta.deviceId);
             await broadcastRoomSnapshot(joinedRoom);
           }
@@ -346,6 +372,7 @@ export function attachOmniHub(io) {
         };
 
         socket.join(code);
+        trackDeviceSocket(code, clientMeta.deviceId, socket.id);
         await upsertDevice(code, clientMeta);
         await addLog({
           roomCode: code,
@@ -650,7 +677,9 @@ export function attachOmniHub(io) {
         const oldRoom = joinedRoom;
         joinedRoom = null;
         socket.leave(oldRoom);
-        await markDeviceOffline(oldRoom, clientMeta.deviceId);
+        if (untrackDeviceSocket(oldRoom, clientMeta.deviceId, socket.id)) {
+          await markDeviceOffline(oldRoom, clientMeta.deviceId);
+        }
         await addLog({
           roomCode: oldRoom,
           kind: 'pairing',
@@ -682,38 +711,41 @@ export function attachOmniHub(io) {
       }
 
       if (joinedRoom && clientMeta) {
-        await markDeviceOffline(joinedRoom, clientMeta.deviceId);
-        await addLog({
-          roomCode: joinedRoom,
-          kind: 'pairing',
-          summary: `${clientMeta.name} disconnected`,
-          fromDevice: clientMeta.name
-        });
+        const isLastSocket = untrackDeviceSocket(joinedRoom, clientMeta.deviceId, socket.id);
+        if (isLastSocket) {
+          await markDeviceOffline(joinedRoom, clientMeta.deviceId);
+          await addLog({
+            roomCode: joinedRoom,
+            kind: 'pairing',
+            summary: `${clientMeta.name} disconnected`,
+            fromDevice: clientMeta.name
+          });
 
-        // If a mobile remote disconnected and heartbeat auto-lock rule is active, schedule check
-        if (clientMeta.role === 'mobile-remote') {
-          const code = joinedRoom;
-          const rules = await listRules(code);
-          const lockRule = rules.find((r) => r.ruleKey === 'disconnect_auto_lock');
-          if (lockRule?.enabled) {
-            const delay = lockRule.config?.timeoutMs || 15000;
-            const handle = setTimeout(async () => {
-              const devices = await listRoomDevices(code);
-              const anyMobileOnline = devices.some(
-                (d) => d.role === 'mobile-remote' && d.online
-              );
-              if (!anyMobileOnline) {
-                await executeOsAction(code, 'lock', 'Heartbeat Watchdog');
-                await markRuleTriggered(code, 'disconnect_auto_lock');
-                await broadcastRoomSnapshot(code);
-              }
-              mobileDisconnectTimers.delete(code);
-            }, delay);
-            mobileDisconnectTimers.set(code, handle);
+          // If a mobile remote disconnected and heartbeat auto-lock rule is active, schedule check
+          if (clientMeta.role === 'mobile-remote') {
+            const code = joinedRoom;
+            const rules = await listRules(code);
+            const lockRule = rules.find((r) => r.ruleKey === 'disconnect_auto_lock');
+            if (lockRule?.enabled) {
+              const delay = lockRule.config?.timeoutMs || 15000;
+              const handle = setTimeout(async () => {
+                const devices = await listRoomDevices(code);
+                const anyMobileOnline = devices.some(
+                  (d) => d.role === 'mobile-remote' && d.online
+                );
+                if (!anyMobileOnline) {
+                  await executeOsAction(code, 'lock', 'Heartbeat Watchdog');
+                  await markRuleTriggered(code, 'disconnect_auto_lock');
+                  await broadcastRoomSnapshot(code);
+                }
+                mobileDisconnectTimers.delete(code);
+              }, delay);
+              mobileDisconnectTimers.set(code, handle);
+            }
           }
-        }
 
-        await broadcastRoomSnapshot(joinedRoom);
+          await broadcastRoomSnapshot(joinedRoom);
+        }
       }
     });
   });

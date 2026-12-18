@@ -613,7 +613,7 @@ export function MobileRemote({
   const desktopOnline = (snapshot.devices || []).some(
     (d) => d.role === 'desktop-hub' && d.online
   );
-  const devicesPaired = connected && (desktopOnline || hostOnline);
+  const devicesPaired = connected && (desktopOnline || hostOnline || directActive);
   const activePreset = getCameraPreset(qualityId);
 
   return (
