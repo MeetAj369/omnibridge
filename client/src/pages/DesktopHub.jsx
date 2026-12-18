@@ -40,16 +40,16 @@ import { apiUrl } from '../config/env';
 
 const FRIENDLY_RULE_LABELS = {
   clipboard_os_sync: {
-    name: 'Auto-Paste Phone Text to Laptop',
-    description: 'Anything you send from your phone copies onto your laptop clipboard.'
+    name: 'Sync phone clipboard to PC',
+    description: 'Automatically copy text pushed from your phone to the Windows clipboard.'
   },
   disconnect_auto_lock: {
-    name: 'Auto-Lock When Phone Walks Away',
-    description: 'Locks your Windows screen 15 seconds after your phone disconnects.'
+    name: 'Auto-lock on disconnect',
+    description: 'Lock your screen 15 seconds after your paired phone disconnects.'
   },
   low_battery_alert: {
-    name: 'Phone Low-Battery Alert',
-    description: 'Shows an alert here when your connected phone drops below 20%.'
+    name: 'Low-battery alert',
+    description: 'Show a desktop notice when phone battery drops below 20%.'
   }
 };
 
@@ -63,10 +63,10 @@ const KIND_LABELS = {
 };
 
 const VIEW_TABS = [
-  { id: 'all', label: 'All Features' },
+  { id: 'all', label: 'All' },
   { id: 'media', label: 'Camera & Files' },
-  { id: 'controls', label: 'Mouse & Controls' },
-  { id: 'devices', label: 'Devices & Activity' }
+  { id: 'controls', label: 'Controls' },
+  { id: 'devices', label: 'Devices & Logs' }
 ];
 
 export function DesktopHub({
@@ -213,7 +213,7 @@ export function DesktopHub({
   const showRulesAndLogs = viewFilter === 'all' || viewFilter === 'devices';
 
   return (
-    <div className="min-h-screen app-bg text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen app-bg text-stone-900 dark:text-zinc-100">
       <SetupGuideModal
         open={setupOpen}
         onClose={() => setSetupOpen(false)}
@@ -237,7 +237,7 @@ export function DesktopHub({
       />
 
       {/* Top Navigation Bar */}
-      <header className="border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#09090b] sticky top-0 z-20">
+      <header className="border-b border-[#e5e3dc] dark:border-[#27272a] bg-white dark:bg-[#161618] sticky top-0 z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <img
@@ -265,7 +265,7 @@ export function DesktopHub({
                 />
               )}
               {!connected
-                ? 'Disconnected · Waking Server'
+                ? 'Disconnected'
                 : devicesPaired
                   ? hostOnline
                     ? 'Connected · Phone & PC Ready'
@@ -282,31 +282,31 @@ export function DesktopHub({
 
             <button
               onClick={() => setFeaturesOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-pill hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 font-medium cursor-pointer transition"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-pill hover:bg-stone-100 dark:hover:bg-zinc-800 text-stone-700 dark:text-zinc-200 font-medium cursor-pointer transition"
             >
-              <Sparkles className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
+              <Sparkles className="w-3.5 h-3.5 text-stone-500 dark:text-zinc-400" />
               Features
             </button>
 
             <button
               onClick={() => setBenchmarksOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-pill hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 font-medium cursor-pointer transition"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-pill hover:bg-stone-100 dark:hover:bg-zinc-800 text-stone-700 dark:text-zinc-200 font-medium cursor-pointer transition"
             >
-              <Gauge className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
+              <Gauge className="w-3.5 h-3.5 text-stone-500 dark:text-zinc-400" />
               Benchmarks
             </button>
 
             <button
               onClick={() => setSetupOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-pill hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-200 font-medium cursor-pointer transition"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full glass-pill hover:bg-stone-100 dark:hover:bg-zinc-800 text-stone-700 dark:text-zinc-200 font-medium cursor-pointer transition"
             >
-              <HelpCircle className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
+              <HelpCircle className="w-3.5 h-3.5 text-stone-500 dark:text-zinc-400" />
               Setup Guide
             </button>
 
             <button
               onClick={() => onSwitchToMobile(roomCode)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-950 font-semibold cursor-pointer transition"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#171614] hover:bg-stone-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-950 font-semibold cursor-pointer transition"
             >
               <Smartphone className="w-3.5 h-3.5" />
               Phone Remote
@@ -468,40 +468,40 @@ export function DesktopHub({
             )}
 
             {showClipboard && (
-              <div className="glass-panel rounded-2xl p-5 space-y-3">
+              <div className="glass-panel rounded-xl p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <Clipboard className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                      Shared Clipboard (PC ↔ Phone)
+                    <Clipboard className="w-4 h-4 text-stone-500 dark:text-zinc-400" />
+                    <h3 className="text-sm font-semibold text-stone-900 dark:text-zinc-100">
+                      Clipboard Sync
                     </h3>
                   </div>
-                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    Instant
+                  <span className="text-[11px] font-medium text-stone-500 dark:text-zinc-400">
+                    PC ↔ Phone
                   </span>
                 </div>
 
                 {snapshot.clipboard?.text ? (
-                  <div className="rounded-xl bg-slate-100 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-3 space-y-2">
+                  <div className="rounded-lg surface-well p-3 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-amber-700 dark:text-amber-400 font-semibold">
+                      <span className="text-[11px] text-stone-600 dark:text-zinc-400 font-medium">
                         From {snapshot.clipboard.fromDevice}
                       </span>
                       <button
                         onClick={copyReceivedClipboard}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-300 hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-stone-800 dark:text-zinc-200 hover:underline cursor-pointer"
                       >
-                        {copiedClip ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                        {copiedClip ? 'Copied!' : 'Copy'}
+                        {copiedClip ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                        {copiedClip ? 'Copied' : 'Copy'}
                       </button>
                     </div>
-                    <div className="text-xs font-mono text-slate-800 dark:text-slate-200 break-words max-h-24 overflow-y-auto">
+                    <div className="text-xs font-mono text-stone-800 dark:text-zinc-200 break-words max-h-24 overflow-y-auto">
                       {snapshot.clipboard.text}
                     </div>
                   </div>
                 ) : (
-                  <div className="text-xs text-slate-500 dark:text-slate-400 rounded-xl border border-dashed border-slate-300 dark:border-slate-800 p-3 text-center">
-                    Type a link or note below to copy it onto your phone!
+                  <div className="text-xs text-stone-500 dark:text-zinc-400 rounded-lg surface-well p-3 text-center">
+                    Send a link or note below to copy it onto your phone.
                   </div>
                 )}
 
@@ -511,12 +511,12 @@ export function DesktopHub({
                     value={clipInput}
                     onChange={(e) => setClipInput(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && sendClipboard()}
-                    placeholder="Type link or note to send to phone..."
-                    className="flex-1 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700/80 px-3 py-2 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-amber-500"
+                    placeholder="Paste text to send to phone..."
+                    className="flex-1 rounded-lg surface-well px-3 py-2 text-xs text-stone-900 dark:text-zinc-100 placeholder:text-stone-400 focus:outline-none focus:border-orange-500"
                   />
                   <button
                     onClick={sendClipboard}
-                    className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs inline-flex items-center gap-1 cursor-pointer"
+                    className="px-3.5 py-2 rounded-lg bg-[#171614] hover:bg-stone-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-950 font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Send className="w-3.5 h-3.5" />
                     Send
@@ -526,20 +526,20 @@ export function DesktopHub({
             )}
 
             {showControls && (
-              <div className="glass-panel rounded-2xl p-5 space-y-3">
+              <div className="glass-panel rounded-xl p-5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Volume2 className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                      Quick Laptop Controls
+                    <Volume2 className="w-4 h-4 text-stone-500 dark:text-zinc-400" />
+                    <h3 className="text-sm font-semibold text-stone-900 dark:text-zinc-100">
+                      Playback &amp; Lock
                     </h3>
                   </div>
                   {!hostOnline && (
                     <button
                       onClick={() => setSetupOpen(true)}
-                      className="text-[11px] font-medium text-amber-600 dark:text-amber-300 hover:underline cursor-pointer"
+                      className="text-[11px] font-medium text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
                     >
-                      Needs Helper
+                      Helper offline
                     </button>
                   )}
                 </div>
@@ -547,50 +547,50 @@ export function DesktopHub({
                 <div className="grid grid-cols-2 gap-2 text-xs font-medium">
                   <button
                     onClick={() => triggerOsAction('slide_prev')}
-                    className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="py-2.5 px-3 rounded-lg surface-well hover:bg-stone-200/60 dark:hover:bg-zinc-800 inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <ArrowLeft className="w-3.5 h-3.5 text-amber-500" />
+                    <ArrowLeft className="w-3.5 h-3.5 text-stone-500 dark:text-zinc-400" />
                     Prev Slide
                   </button>
                   <button
                     onClick={() => triggerOsAction('slide_next')}
-                    className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="py-2.5 px-3 rounded-lg surface-well hover:bg-stone-200/60 dark:hover:bg-zinc-800 inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <ArrowRight className="w-3.5 h-3.5 text-amber-500" />
+                    <ArrowRight className="w-3.5 h-3.5 text-stone-500 dark:text-zinc-400" />
                     Next Slide
                   </button>
                   <button
                     onClick={() => triggerOsAction('vol_down')}
-                    className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 cursor-pointer"
+                    className="py-2.5 px-3 rounded-lg surface-well hover:bg-stone-200/60 dark:hover:bg-zinc-800 cursor-pointer"
                   >
                     Vol -
                   </button>
                   <button
                     onClick={() => triggerOsAction('vol_up')}
-                    className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 cursor-pointer"
+                    className="py-2.5 px-3 rounded-lg surface-well hover:bg-stone-200/60 dark:hover:bg-zinc-800 cursor-pointer"
                   >
                     Vol +
                   </button>
                   <button
                     onClick={() => triggerOsAction('play_pause')}
-                    className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="py-2.5 px-3 rounded-lg surface-well hover:bg-stone-200/60 dark:hover:bg-zinc-800 inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <Play className="w-3.5 h-3.5 text-emerald-500" />
+                    <Play className="w-3.5 h-3.5 text-stone-500 dark:text-zinc-400" />
                     Play / Pause
                   </button>
                   <button
                     onClick={() => triggerOsAction('vol_mute')}
-                    className="py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="py-2.5 px-3 rounded-lg surface-well hover:bg-stone-200/60 dark:hover:bg-zinc-800 inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <VolumeX className="w-3.5 h-3.5 text-amber-500" />
+                    <VolumeX className="w-3.5 h-3.5 text-stone-500 dark:text-zinc-400" />
                     Mute Sound
                   </button>
                   <button
                     onClick={() => triggerOsAction('lock')}
-                    className="col-span-2 py-2.5 px-3 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/35 text-rose-700 dark:text-rose-300 font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="col-span-2 py-2.5 px-3 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/35 text-rose-700 dark:text-rose-300 font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Lock className="w-3.5 h-3.5" />
-                    Lock Laptop Screen
+                    Lock Screen
                   </button>
                 </div>
               </div>
@@ -612,11 +612,11 @@ export function DesktopHub({
 
             {showRulesAndLogs && (
               <>
-                <div className="glass-panel rounded-2xl p-5 space-y-3">
+                <div className="glass-panel rounded-xl p-5 space-y-3">
                   <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-amber-500" />
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                      Smart Auto-Actions
+                    <Sparkles className="w-4 h-4 text-stone-500 dark:text-zinc-400" />
+                    <h3 className="text-sm font-semibold text-stone-900 dark:text-zinc-100">
+                      Automation
                     </h3>
                   </div>
 
@@ -626,13 +626,13 @@ export function DesktopHub({
                       return (
                         <label
                           key={rule.ruleKey}
-                          className="flex items-start justify-between gap-3 rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 p-3 cursor-pointer"
+                          className="flex items-start justify-between gap-3 rounded-lg surface-well p-3 cursor-pointer"
                         >
                           <div>
-                            <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                            <div className="text-xs font-medium text-stone-900 dark:text-zinc-100">
                               {friendly.name}
                             </div>
-                            <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">
+                            <div className="text-[11px] text-stone-600 dark:text-zinc-400 mt-0.5 leading-relaxed">
                               {friendly.description}
                             </div>
                           </div>
@@ -640,7 +640,7 @@ export function DesktopHub({
                             type="checkbox"
                             checked={Boolean(rule.enabled)}
                             onChange={(e) => handleRuleToggle(rule.ruleKey, e.target.checked)}
-                            className="mt-1 h-4 w-4 accent-amber-500 cursor-pointer"
+                            className="mt-1 h-4 w-4 accent-[#ea580c] cursor-pointer"
                           />
                         </label>
                       );
@@ -648,29 +648,29 @@ export function DesktopHub({
                   </div>
                 </div>
 
-                <div className="glass-panel rounded-2xl p-5 space-y-3">
+                <div className="glass-panel rounded-xl p-5 space-y-3">
                   <div className="flex items-center gap-2">
-                    <Terminal className="w-4 h-4 text-amber-500" />
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                      Recent Activity
+                    <Terminal className="w-4 h-4 text-stone-500 dark:text-zinc-400" />
+                    <h3 className="text-sm font-semibold text-stone-900 dark:text-zinc-100">
+                      Activity Log
                     </h3>
                   </div>
                   <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
                     {(snapshot.logs || []).length === 0 ? (
-                      <p className="text-xs text-slate-500 dark:text-slate-400">No activity yet.</p>
+                      <p className="text-xs text-stone-500 dark:text-zinc-400">No activity yet.</p>
                     ) : (
                       snapshot.logs.map((log, idx) => (
                         <div
                           key={log._id || idx}
-                          className="text-[11px] rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800/80 px-3 py-2 flex items-start justify-between gap-2"
+                          className="text-[11px] rounded-lg surface-well px-3 py-2 flex items-start justify-between gap-2"
                         >
-                          <span className="text-slate-700 dark:text-slate-300">
-                            <span className="text-amber-600 dark:text-amber-400 font-semibold mr-1.5">
+                          <span className="text-stone-700 dark:text-zinc-300">
+                            <span className="text-stone-500 dark:text-zinc-400 font-medium mr-1.5">
                               {KIND_LABELS[log.kind] || 'Event'}:
                             </span>
                             {log.summary}
                           </span>
-                          <span className="text-[10px] text-slate-500 shrink-0 font-mono">
+                          <span className="text-[10px] text-stone-500 shrink-0 font-mono">
                             {log.createdAt ? new Date(log.createdAt).toLocaleTimeString() : ''}
                           </span>
                         </div>

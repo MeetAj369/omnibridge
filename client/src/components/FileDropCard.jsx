@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { CheckCircle2, Download, FileUp, ShieldCheck, Upload, Zap } from 'lucide-react';
+import { CheckCircle2, Download, FileUp, ShieldCheck, Upload } from 'lucide-react';
 
 function formatBytes(bytes) {
   if (!bytes) return '0 KB';
@@ -8,9 +8,9 @@ function formatBytes(bytes) {
 }
 
 function transportLabel(transport) {
-  if (transport === 'webrtc-p2p') return 'Direct Wi-Fi P2P';
+  if (transport === 'webrtc-p2p') return 'Direct P2P';
   if (transport === 'relay') return 'Cloud Relay';
-  return 'Connecting...';
+  return 'Connecting';
 }
 
 export function FileDropCard({
@@ -56,59 +56,59 @@ export function FileDropCard({
       }}
       onDragLeave={() => setDragOver(false)}
       onDrop={handleDrop}
-      className={`glass-panel rounded-2xl p-5 space-y-3.5 transition-all ${
-        dragOver ? 'ring-2 ring-amber-500 border-amber-500 bg-amber-500/5' : ''
+      className={`glass-panel rounded-xl p-5 space-y-3.5 transition ${
+        dragOver ? 'ring-2 ring-orange-500 border-orange-500' : ''
       }`}
     >
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <FileUp className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            Send Files ({directionLabel})
+        <div className="flex items-center gap-2 min-w-0">
+          <FileUp className="w-4 h-4 text-stone-500 dark:text-zinc-400 shrink-0" />
+          <h3 className="text-sm font-semibold text-stone-900 dark:text-zinc-100 truncate">
+            Files ({directionLabel})
           </h3>
         </div>
-        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-          All Types · 100 MB Relay / Unlimited P2P
+        <span className="text-[11px] text-stone-500 dark:text-zinc-400 whitespace-nowrap shrink-0">
+          All formats · 100 MB Relay
         </span>
       </div>
 
-      <p className="text-xs text-slate-600 dark:text-slate-400">
-        Send any file (.apk, .exe, .zip, video, PDF, photos, docs) in batches with SHA-256 verification.
+      <p className="text-xs text-stone-600 dark:text-zinc-400">
+        Drop or choose any file type (.apk, .exe, .zip, video, PDF, photos) with SHA-256 checksums.
       </p>
 
       <input ref={inputRef} type="file" multiple onChange={handlePick} className="hidden" />
       <button
         type="button"
         onClick={() => inputRef.current?.click()}
-        className={`w-full py-3 px-4 rounded-xl border-2 border-dashed text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition ${
+        className={`w-full py-3 px-4 rounded-lg border border-dashed text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer transition ${
           dragOver
-            ? 'border-amber-500 bg-amber-500/15 text-amber-800 dark:text-amber-200'
-            : 'border-amber-500/45 hover:border-amber-500 bg-amber-500/5 hover:bg-amber-500/10 text-amber-700 dark:text-amber-300'
+            ? 'border-orange-500 bg-orange-500/10 text-orange-700 dark:text-orange-300'
+            : 'border-stone-300 dark:border-zinc-700 surface-well hover:border-stone-400 dark:hover:border-zinc-600 text-stone-800 dark:text-zinc-200'
         }`}
       >
-        <Upload className="w-4 h-4" />
+        <Upload className="w-4 h-4 text-[#ea580c] dark:text-[#fb923c]" />
         {transferState
-          ? `Add More to Queue (${queueCount > 0 ? `${queueCount} waiting` : 'Sending...'})`
-          : 'Choose or Drop Any Files'}
+          ? `Add to queue (${queueCount > 0 ? `${queueCount} waiting` : 'sending'})`
+          : 'Choose or Drop Files'}
       </button>
 
       {errorMsg && (
-        <div className="text-xs text-rose-700 dark:text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-xl p-2.5">
+        <div className="text-xs text-rose-700 dark:text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-lg p-2.5">
           {errorMsg}
         </div>
       )}
 
       {transferState && (
-        <div className="rounded-xl bg-slate-100 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-3 space-y-2">
+        <div className="rounded-lg surface-well p-3 space-y-2">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold truncate max-w-[180px]">{transferState.fileName}</span>
-            <span className="font-mono text-amber-700 dark:text-amber-300">
+            <span className="font-medium truncate max-w-[180px]">{transferState.fileName}</span>
+            <span className="font-mono text-stone-700 dark:text-zinc-300">
               {transferState.percent}% · {transportLabel(transferState.transport)}
             </span>
           </div>
-          <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+          <div className="h-1.5 w-full rounded-full bg-stone-200 dark:bg-zinc-800 overflow-hidden">
             <div
-              className="h-full bg-amber-500 transition-all duration-150"
+              className="h-full bg-[#ea580c] dark:bg-[#f97316] transition-all duration-150"
               style={{ width: `${transferState.percent}%` }}
             />
           </div>
@@ -117,20 +117,20 @@ export function FileDropCard({
 
       {receivedFiles.length > 0 && (
         <div className="space-y-2">
-          <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-            Received Files
+          <div className="text-[11px] font-medium text-stone-500 dark:text-zinc-400">
+            Received
           </div>
           <div className={`space-y-2 ${compact ? 'max-h-40' : 'max-h-48'} overflow-y-auto`}>
             {receivedFiles.map((item) => (
               <div
                 key={item.transferId}
-                className="rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 p-2.5 flex items-center justify-between gap-2"
+                className="rounded-lg surface-well p-2.5 flex items-center justify-between gap-2"
               >
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold truncate text-slate-900 dark:text-slate-100">
+                  <div className="text-xs font-medium truncate text-stone-900 dark:text-zinc-100">
                     {item.name}
                   </div>
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-1.5 mt-0.5">
+                  <div className="text-[10px] text-stone-500 dark:text-zinc-400 flex flex-wrap items-center gap-1.5 mt-0.5">
                     <span>{formatBytes(item.size)}</span>
                     <span>·</span>
                     <span>{transportLabel(item.transport)}</span>
@@ -145,7 +145,7 @@ export function FileDropCard({
                 <a
                   href={item.url}
                   download={item.name}
-                  className="shrink-0 px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-bold inline-flex items-center gap-1"
+                  className="shrink-0 px-2.5 py-1.5 rounded-md bg-[#171614] hover:bg-stone-800 dark:bg-zinc-100 dark:hover:bg-white text-white dark:text-zinc-950 text-[11px] font-semibold inline-flex items-center gap-1"
                 >
                   <Download className="w-3 h-3" />
                   Save
@@ -157,12 +157,9 @@ export function FileDropCard({
       )}
 
       {sentFiles.length > 0 && (
-        <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between pt-1 border-t border-slate-200 dark:border-slate-800">
-          <span className="inline-flex items-center gap-1">
-            <Zap className="w-3 h-3 text-emerald-500" />
-            Last sent: {sentFiles[0].name}
-          </span>
-          <span className="font-mono">{sentFiles[0].speedMbps} MB/s</span>
+        <div className="text-[11px] text-stone-500 dark:text-zinc-400 flex items-center justify-between pt-2 border-t border-stone-200 dark:border-zinc-800">
+          <span className="truncate">Last sent: {sentFiles[0].name}</span>
+          <span className="font-mono shrink-0">{sentFiles[0].speedMbps} MB/s</span>
         </div>
       )}
     </div>

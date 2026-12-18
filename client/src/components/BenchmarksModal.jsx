@@ -28,36 +28,33 @@ export function BenchmarksModal({
   const fileLogs = logs.filter((l) => l.kind === 'file');
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="glass-panel rounded-3xl max-w-2xl w-full p-6 space-y-5 text-slate-900 dark:text-slate-100 max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="glass-panel rounded-2xl max-w-2xl w-full p-6 space-y-5 text-stone-900 dark:text-zinc-100 max-h-[90vh] overflow-y-auto">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
-            <img src="/brand/app-icon.png" alt="OmniBridge" className="w-9 h-9 rounded-xl shadow" />
+            <Gauge className="w-5 h-5 text-stone-500 dark:text-zinc-400" />
             <div>
-              <h2 className="text-lg font-bold flex items-center gap-2">
-                <Gauge className="w-5 h-5 text-amber-500" />
-                Live Performance &amp; Benchmarks
-              </h2>
-              <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                Real-time latency, file transfer speeds, and hardware status.
+              <h2 className="text-base font-semibold">Connection Benchmarks</h2>
+              <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
+                Live round-trip latency, transfer throughput, and hardware metrics.
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 cursor-pointer"
+            className="p-1.5 rounded-lg glass-pill hover:bg-stone-100 dark:hover:bg-zinc-800 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
+        <div className="rounded-xl surface-well p-4 space-y-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold flex items-center gap-1.5">
+            <span className="text-xs font-semibold flex items-center gap-1.5">
               <Activity className="w-4 h-4 text-emerald-500" />
-              Control Latency (WebSocket Round-Trip)
+              WebSocket Latency
             </span>
-            <span className="text-[11px] text-slate-500">{rttHistory.length} live samples</span>
+            <span className="text-[11px] text-stone-500 dark:text-zinc-400">{rttHistory.length} samples</span>
           </div>
 
           <div className="grid grid-cols-4 gap-2 text-center">
@@ -65,29 +62,29 @@ export function BenchmarksModal({
               ['Current', stats.current],
               ['Average', stats.avg],
               ['Best', stats.min],
-              ['p95 Peak', stats.p95]
+              ['p95', stats.p95]
             ].map(([lbl, val]) => (
               <div
                 key={lbl}
-                className="rounded-xl bg-white dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 py-2"
+                className="rounded-lg glass-panel py-2"
               >
-                <div className="text-[10px] text-slate-500">{lbl}</div>
-                <div className="text-sm font-mono font-bold text-amber-600 dark:text-amber-400">{val}</div>
+                <div className="text-[10px] text-stone-500 dark:text-zinc-400">{lbl}</div>
+                <div className="text-sm font-mono font-semibold text-stone-900 dark:text-zinc-100">{val}</div>
               </div>
             ))}
           </div>
 
-          <div className="h-20 flex items-end gap-1 pt-2 px-1 rounded-xl bg-white dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
+          <div className="h-20 flex items-end gap-1 pt-2 px-1 rounded-lg glass-panel">
             {rttHistory.length === 0 ? (
-              <div className="w-full text-center text-xs text-slate-400 self-center">
-                Collecting ping telemetry...
+              <div className="w-full text-center text-xs text-stone-400 self-center">
+                Collecting ping samples...
               </div>
             ) : (
               rttHistory.map((val, i) => (
                 <div
                   key={i}
                   title={`${val} ms`}
-                  className="flex-1 rounded-t bg-gradient-to-t from-amber-500 to-orange-400 transition-all"
+                  className="flex-1 rounded-t bg-[#ea580c] dark:bg-[#f97316] transition-all"
                   style={{ height: `${Math.max(10, Math.round((val / maxSample) * 100))}%` }}
                 />
               ))
@@ -96,58 +93,58 @@ export function BenchmarksModal({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-          <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 p-4 space-y-1.5">
-            <div className="font-bold flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
-              <Cpu className="w-4 h-4" /> Laptop Host Telemetry
+          <div className="rounded-xl surface-well p-4 space-y-1.5">
+            <div className="font-semibold flex items-center gap-1.5 text-stone-800 dark:text-zinc-200">
+              <Cpu className="w-4 h-4 text-stone-500" /> Computer Hardware
             </div>
-            <div className="text-slate-600 dark:text-slate-300">
-              CPU: <strong>{telemetry?.cpuModel || 'Offline'}</strong>
+            <div className="text-stone-600 dark:text-zinc-400">
+              CPU: <strong className="text-stone-900 dark:text-zinc-100">{telemetry?.cpuModel || 'Offline'}</strong>
             </div>
-            <div className="text-slate-600 dark:text-slate-300">
+            <div className="text-stone-600 dark:text-zinc-400">
               Load / RAM:{' '}
-              <strong>
+              <strong className="text-stone-900 dark:text-zinc-100">
                 {telemetry ? `${telemetry.cpuLoad}% CPU · ${telemetry.memPercent}% RAM` : '--'}
               </strong>
             </div>
-            <div className="text-slate-600 dark:text-slate-300">
-              Display: <strong>{telemetry?.screen || '--'}</strong>
+            <div className="text-stone-600 dark:text-zinc-400">
+              Display: <strong className="text-stone-900 dark:text-zinc-100">{telemetry?.screen || '--'}</strong>
             </div>
           </div>
 
-          <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 p-4 space-y-1.5">
-            <div className="font-bold flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
-              <Battery className="w-4 h-4" /> Connected Phone Telemetry
+          <div className="rounded-xl surface-well p-4 space-y-1.5">
+            <div className="font-semibold flex items-center gap-1.5 text-stone-800 dark:text-zinc-200">
+              <Battery className="w-4 h-4 text-stone-500" /> Phone Telemetry
             </div>
-            <div className="text-slate-600 dark:text-slate-300">
+            <div className="text-stone-600 dark:text-zinc-400">
               Battery:{' '}
-              <strong>
+              <strong className="text-stone-900 dark:text-zinc-100">
                 {mobileTelemetry?.batteryPercent != null
                   ? `${mobileTelemetry.batteryPercent}%${mobileTelemetry.isCharging ? ' (Charging)' : ''}`
-                  : 'Waiting / Not exposed by iOS Safari'}
+                  : 'Not exposed by browser'}
               </strong>
             </div>
-            <div className="text-slate-600 dark:text-slate-300">
-              Network Type: <strong>{mobileTelemetry?.networkType || '--'}</strong>
+            <div className="text-stone-600 dark:text-zinc-400">
+              Network: <strong className="text-stone-900 dark:text-zinc-100">{mobileTelemetry?.networkType || '--'}</strong>
             </div>
           </div>
         </div>
 
-        <div className="rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
-          <div className="text-xs font-bold flex items-center gap-1.5">
-            <Zap className="w-4 h-4 text-amber-500" />
-            Verified File Transfer Benchmarks (Direct WebRTC P2P vs. Relay)
+        <div className="rounded-xl surface-well p-4 space-y-2.5">
+          <div className="text-xs font-semibold flex items-center gap-1.5">
+            <Zap className="w-4 h-4 text-stone-500" />
+            Recent File Transfers
           </div>
 
           {fileLogs.length === 0 ? (
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Send any file between your phone and laptop to record real MB/s speed and SHA-256 verification.
+            <p className="text-xs text-stone-500 dark:text-zinc-400">
+              No file transfers recorded in this session yet.
             </p>
           ) : (
             <div className="space-y-1.5 max-h-36 overflow-y-auto">
               {fileLogs.map((log, i) => (
                 <div
                   key={log._id || i}
-                  className="text-[11px] rounded-xl bg-white dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 px-3 py-2 flex items-center justify-between gap-2"
+                  className="text-[11px] rounded-lg glass-panel px-3 py-2 flex items-center justify-between gap-2"
                 >
                   <span className="truncate">{log.summary}</span>
                   <span className="font-mono text-emerald-600 dark:text-emerald-400 shrink-0">
@@ -159,13 +156,13 @@ export function BenchmarksModal({
           )}
         </div>
 
-        <div className="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-3.5 text-[11px] text-slate-700 dark:text-slate-300 space-y-1">
-          <div className="font-bold flex items-center gap-1.5 text-amber-800 dark:text-amber-300">
-            <ShieldCheck className="w-4 h-4" />
-            How OmniBridge Works
+        <div className="rounded-xl surface-well p-3.5 text-[11px] text-stone-600 dark:text-zinc-400 space-y-1">
+          <div className="font-semibold flex items-center gap-1.5 text-stone-800 dark:text-zinc-200">
+            <ShieldCheck className="w-4 h-4 text-stone-500" />
+            Architecture
           </div>
           <p className="leading-relaxed">
-            Your phone and laptop communicate directly over WebRTC peer channels when on the same network (with an automatic encrypted relay fallback on restricted Wi-Fi) and route mouse, keyboard, and screen lock through the local Windows helper.
+            Peer-to-peer WebRTC channels handle low-latency input, files, and video on local networks with automatic encrypted cloud relay fallback across strict NATs.
           </p>
         </div>
       </div>

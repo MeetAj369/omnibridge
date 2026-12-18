@@ -619,7 +619,7 @@ export function MobileRemote({
   return (
     <div className="min-h-screen app-bg text-slate-900 dark:text-slate-100 flex flex-col select-none">
       {/* Top Remote Bar (safe-area padded for iPhone & Android cutouts) */}
-      <header className="px-4 pb-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111113] flex items-center justify-between gap-2">
+      <header className="px-4 pb-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] border-b border-[#e5e3dc] dark:border-[#27272a] bg-white dark:bg-[#161618] flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <img
             src={theme === 'dark' ? '/brand/emblem-dark.png?v=3' : '/brand/emblem-light.png?v=3'}
@@ -627,16 +627,16 @@ export function MobileRemote({
             className="w-7 h-7 object-contain shrink-0"
           />
           <div className="min-w-0">
-            <div className="text-xs font-bold flex items-center gap-1.5">
+            <div className="text-xs font-semibold flex items-center gap-1.5">
               <span>OmniBridge</span>
-              <span className="font-mono text-[11px] text-amber-700 dark:text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded">
+              <span className="font-mono text-[11px] text-[#ea580c] dark:text-[#fb923c] surface-well px-2 py-0.5 rounded">
                 {joinedCode}
               </span>
               <button
                 type="button"
                 onClick={leaveRoom}
                 title="Change room / Disconnect"
-                className="p-1 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500 hover:text-rose-500 cursor-pointer"
+                className="p-1 rounded hover:bg-stone-100 dark:hover:bg-zinc-800 text-stone-500 hover:text-rose-500 cursor-pointer"
               >
                 <LogOut className="w-3 h-3" />
               </button>
@@ -655,8 +655,8 @@ export function MobileRemote({
           <span
             className={`text-[11px] font-semibold inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border ${
               devicesPaired
-                ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
-                : 'bg-rose-500/12 border-rose-500/35 text-rose-700 dark:text-rose-300'
+                ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
+                : 'bg-rose-500/10 border-rose-500/35 text-rose-700 dark:text-rose-300'
             }`}
           >
             <span
@@ -667,7 +667,7 @@ export function MobileRemote({
           <ThemeToggle theme={theme} onToggle={onToggleTheme} compact />
           <button
             onClick={onSwitchToDesktop}
-            className="p-1.5 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 cursor-pointer"
+            className="p-1.5 rounded-full glass-pill text-stone-700 dark:text-zinc-300 cursor-pointer"
             title="Switch to Computer View"
           >
             <Monitor className="w-3.5 h-3.5" />
@@ -705,14 +705,14 @@ export function MobileRemote({
                 onPointerCancel={onPadPointerUp}
                 onLostPointerCapture={onPadPointerUp}
                 style={{ touchAction: 'none' }}
-                className="flex-1 rounded-2xl glass-panel border-2 border-amber-500/30 flex flex-col items-center justify-center p-4 active:border-amber-500"
+                className="flex-1 rounded-xl glass-panel flex flex-col items-center justify-center p-4 active:border-orange-500"
               >
-                <MousePointer2 className="w-8 h-8 text-amber-600 dark:text-amber-400 mb-2" />
-                <div className="text-sm font-bold">Touchpad</div>
-                <div className="text-xs text-slate-600 dark:text-slate-400 text-center mt-1">
+                <MousePointer2 className="w-7 h-7 text-[#ea580c] dark:text-[#fb923c] mb-2" />
+                <div className="text-sm font-semibold">Touchpad</div>
+                <div className="text-xs text-stone-500 dark:text-zinc-400 text-center mt-1">
                   Slide to move · Tap to click · 2-finger scroll or tap for right-click
                 </div>
-                <div className="text-[10px] mt-2 text-slate-500 dark:text-slate-400">
+                <div className="text-[10px] mt-2 text-stone-400 dark:text-zinc-500">
                   {directActive ? 'Direct P2P Link Active' : 'Cloud Mode (Keep Laptop tab open for Direct Link)'}
                 </div>
               </div>
@@ -724,7 +724,7 @@ export function MobileRemote({
                 onPointerCancel={onScrollUp}
                 onLostPointerCapture={onScrollUp}
                 style={{ touchAction: 'none' }}
-                className="w-12 rounded-2xl bg-white/90 dark:bg-slate-900 border border-slate-300 dark:border-slate-800 flex flex-col items-center justify-center text-[10px] font-semibold text-slate-500 dark:text-slate-400 tracking-wider"
+                className="w-12 rounded-xl glass-panel flex flex-col items-center justify-center text-[10px] font-semibold text-stone-500 dark:text-zinc-400 tracking-wider"
               >
                 <span>▲</span>
                 <span className="my-2 [writing-mode:vertical-rl]">SCROLL</span>
@@ -735,53 +735,53 @@ export function MobileRemote({
             <div className="grid grid-cols-4 gap-1.5">
               <button
                 onClick={() => sendMouseClick('left')}
-                className="py-3 rounded-xl bg-white dark:bg-slate-900 active:bg-amber-500/20 border border-slate-300 dark:border-slate-700 text-[11px] font-semibold shadow-sm"
+                className="py-3 rounded-lg glass-panel active:bg-stone-100 dark:active:bg-zinc-800 text-[11px] font-semibold"
               >
                 Left Click
               </button>
               <button
                 onClick={() => sendMouseClick('double')}
-                className="py-3 rounded-xl bg-white dark:bg-slate-900 active:bg-amber-500/20 border border-slate-300 dark:border-slate-700 text-[11px] font-semibold shadow-sm"
+                className="py-3 rounded-lg glass-panel active:bg-stone-100 dark:active:bg-zinc-800 text-[11px] font-semibold"
               >
                 Double
               </button>
               <button
                 onClick={() => toggleDrag()}
-                className={`py-3 rounded-xl border text-[11px] font-semibold shadow-sm transition-colors ${
+                className={`py-3 rounded-lg border text-[11px] font-semibold transition-colors ${
                   dragging
-                    ? 'bg-amber-500 text-slate-950 border-amber-400'
-                    : 'bg-white dark:bg-slate-900 active:bg-amber-500/20 border-slate-300 dark:border-slate-700'
+                    ? 'bg-[#ea580c] text-white border-[#ea580c]'
+                    : 'glass-panel active:bg-stone-100 dark:active:bg-zinc-800'
                 }`}
               >
                 {dragging ? 'Drop' : 'Drag Hold'}
               </button>
               <button
                 onClick={() => sendMouseClick('right')}
-                className="py-3 rounded-xl bg-white dark:bg-slate-900 active:bg-amber-500/20 border border-slate-300 dark:border-slate-700 text-[11px] font-semibold shadow-sm"
+                className="py-3 rounded-lg glass-panel active:bg-stone-100 dark:active:bg-zinc-800 text-[11px] font-semibold"
               >
                 Right Click
               </button>
             </div>
 
             {/* Collapsible Remote Keyboard & Shortcuts */}
-            <div className="glass-panel rounded-2xl p-3 space-y-2.5">
+            <div className="glass-panel rounded-xl p-3 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => setKbOpen((v) => !v)}
-                  className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer"
+                  className="flex items-center gap-1.5 text-xs font-semibold text-stone-800 dark:text-zinc-100 cursor-pointer"
                 >
-                  <Keyboard className="w-4 h-4 text-amber-500" />
+                  <Keyboard className="w-4 h-4 text-stone-500 dark:text-zinc-400" />
                   Remote Keyboard
-                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300">
-                    {kbOpen ? 'Hide' : 'Type & Shortcuts'}
+                  <span className="text-[10px] font-medium px-1.5 py-0.5 rounded surface-well text-stone-600 dark:text-zinc-300">
+                    {kbOpen ? 'Hide' : 'Shortcuts'}
                   </span>
                 </button>
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => sendKeyInput({ key: 'backspace' })}
-                    className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-[10px] font-semibold"
+                    className="px-2 py-1 rounded-md surface-well text-[10px] font-semibold"
                     title="Backspace"
                   >
                     ⌫
@@ -789,7 +789,7 @@ export function MobileRemote({
                   <button
                     type="button"
                     onClick={() => sendKeyInput({ key: 'enter' })}
-                    className="px-2 py-1 rounded-lg bg-amber-500/20 border border-amber-500/35 text-amber-800 dark:text-amber-300 text-[10px] font-bold"
+                    className="px-2 py-1 rounded-md bg-[#171614] dark:bg-zinc-100 text-white dark:text-zinc-950 text-[10px] font-semibold"
                     title="Enter"
                   >
                     ↵ Enter
@@ -1262,11 +1262,11 @@ export function MobileRemote({
       )}
 
       {/* Bottom Tab Navigation (safe-area padded for iPhone home indicator) */}
-      <nav className="border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111113] grid grid-cols-4 text-[10px] font-semibold pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <nav className="border-t border-[#e5e3dc] dark:border-[#27272a] bg-white dark:bg-[#161618] grid grid-cols-4 text-[10px] font-semibold pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <button
           onClick={() => selectTab('control')}
           className={`py-3 flex flex-col items-center gap-1 ${
-            activeTab === 'control' ? 'text-amber-600 dark:text-amber-400' : 'text-zinc-500 dark:text-zinc-400'
+            activeTab === 'control' ? 'text-[#ea580c] dark:text-[#fb923c]' : 'text-stone-500 dark:text-zinc-400'
           }`}
         >
           <MousePointer2 className="w-4 h-4" />
@@ -1275,7 +1275,7 @@ export function MobileRemote({
         <button
           onClick={() => selectTab('deck')}
           className={`py-3 flex flex-col items-center gap-1 ${
-            activeTab === 'deck' ? 'text-amber-600 dark:text-amber-400' : 'text-zinc-500 dark:text-zinc-400'
+            activeTab === 'deck' ? 'text-[#ea580c] dark:text-[#fb923c]' : 'text-stone-500 dark:text-zinc-400'
           }`}
         >
           <Presentation className="w-4 h-4" />
@@ -1284,7 +1284,7 @@ export function MobileRemote({
         <button
           onClick={() => selectTab('share')}
           className={`py-3 flex flex-col items-center gap-1 ${
-            activeTab === 'share' ? 'text-amber-600 dark:text-amber-400' : 'text-zinc-500 dark:text-zinc-400'
+            activeTab === 'share' ? 'text-[#ea580c] dark:text-[#fb923c]' : 'text-stone-500 dark:text-zinc-400'
           }`}
         >
           <FileUp className="w-4 h-4" />
@@ -1293,7 +1293,7 @@ export function MobileRemote({
         <button
           onClick={() => selectTab('camera')}
           className={`py-3 flex flex-col items-center gap-1 ${
-            activeTab === 'camera' ? 'text-amber-600 dark:text-amber-400' : 'text-zinc-500 dark:text-zinc-400'
+            activeTab === 'camera' ? 'text-[#ea580c] dark:text-[#fb923c]' : 'text-stone-500 dark:text-zinc-400'
           }`}
         >
           <Video className="w-4 h-4" />

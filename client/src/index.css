@@ -3,9 +3,9 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-display: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Space Grotesk", "DM Sans", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 @layer base {
@@ -20,36 +20,49 @@
   h2,
   h3 {
     font-family: var(--font-display);
-    letter-spacing: -0.015em;
+    letter-spacing: -0.025em;
   }
 }
 
 .app-bg {
-  background-color: #f8f9fa;
+  background-color: #f3f2ee;
 }
 
 .dark .app-bg {
-  background-color: #09090b;
+  background-color: #0e0e10;
 }
 
+/* Primary elevated surface */
 .glass-panel {
   background-color: #ffffff;
-  border: 1px solid #e4e4e7;
-  box-shadow: 0 1px 2px rgba(9, 9, 11, 0.04);
+  border: 1px solid #e5e3dc;
+  box-shadow: 0 1px 2px rgba(23, 22, 20, 0.04);
 }
 
 .dark .glass-panel {
-  background-color: #111113;
+  background-color: #161618;
   border: 1px solid #27272a;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
 }
 
+/* Recessed inner container */
+.surface-well {
+  background-color: #f8f7f4;
+  border: 1px solid #e7e5de;
+}
+
+.dark .surface-well {
+  background-color: #1e1e22;
+  border: 1px solid #2c2c31;
+}
+
+/* Compact button / nav pill */
 .glass-pill {
   background-color: #ffffff;
-  border: 1px solid #e4e4e7;
+  border: 1px solid #e5e3dc;
 }
 
 .dark .glass-pill {
-  background-color: #18181b;
-  border: 1px solid #27272a;
+  background-color: #1c1c20;
+  border: 1px solid #2c2c31;
 }

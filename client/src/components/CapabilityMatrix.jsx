@@ -8,8 +8,8 @@ function Badge({ ok, label, warn }) {
         ok
           ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
           : warn
-            ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
-            : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/25'
+            ? 'surface-well text-stone-600 dark:text-zinc-400'
+            : 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/30'
       }`}
     >
       {ok ? <CheckCircle2 className="w-3 h-3" /> : warn ? <AlertTriangle className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
@@ -22,27 +22,27 @@ export function CapabilityMatrix({ devices = [], hostAgent }) {
   const [showTechSpecs, setShowTechSpecs] = useState(false);
 
   return (
-    <div className="glass-panel rounded-2xl p-5 space-y-3">
+    <div className="glass-panel rounded-xl p-5 space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-          <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-            Connected Devices
+          <ShieldCheck className="w-4 h-4 text-stone-500 dark:text-zinc-400" />
+          <h3 className="text-sm font-semibold text-stone-900 dark:text-zinc-100">
+            Devices
           </h3>
         </div>
 
         <button
           onClick={() => setShowTechSpecs((v) => !v)}
-          className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+          className="inline-flex items-center gap-1 text-[11px] font-medium text-stone-500 dark:text-zinc-400 hover:text-stone-800 dark:hover:text-zinc-200 cursor-pointer"
         >
           <Code2 className="w-3.5 h-3.5" />
-          {showTechSpecs ? 'Simple View' : 'Tech Details'}
+          {showTechSpecs ? 'Simple' : 'Details'}
         </button>
       </div>
 
       {devices.length === 0 ? (
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Waiting for devices to join...
+        <p className="text-xs text-stone-500 dark:text-zinc-400">
+          No devices connected.
         </p>
       ) : (
         <div className="space-y-2.5">
@@ -52,17 +52,17 @@ export function CapabilityMatrix({ devices = [], hostAgent }) {
             return (
               <div
                 key={dev.deviceId}
-                className="rounded-xl border border-slate-200 dark:border-slate-800/90 bg-slate-50 dark:bg-slate-900/70 p-3 space-y-2"
+                className="rounded-lg surface-well p-3 space-y-2"
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     {isMobile ? (
-                      <Smartphone className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+                      <Smartphone className="w-4 h-4 text-stone-500 dark:text-zinc-400" />
                     ) : (
-                      <Laptop className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                      <Laptop className="w-4 h-4 text-stone-500 dark:text-zinc-400" />
                     )}
                     <div>
-                      <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+                      <div className="text-xs font-semibold text-stone-900 dark:text-zinc-100 flex items-center gap-2">
                         {dev.name}
                         <span
                           className={`inline-block w-2 h-2 rounded-full ${
@@ -70,13 +70,13 @@ export function CapabilityMatrix({ devices = [], hostAgent }) {
                           }`}
                         />
                       </div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      <div className="text-[11px] text-stone-500 dark:text-zinc-400">
                         {dev.os} · {dev.browser}
                       </div>
                     </div>
                   </div>
-                  <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                    {isMobile ? 'Phone Remote' : 'This Computer'}
+                  <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-stone-200/70 dark:bg-zinc-800 text-stone-700 dark:text-zinc-300">
+                    {isMobile ? 'Phone' : 'Computer'}
                   </span>
                 </div>
 
@@ -85,11 +85,11 @@ export function CapabilityMatrix({ devices = [], hostAgent }) {
                   <Badge
                     ok={Boolean(caps.gyroAirMouse)}
                     warn={!caps.gyroAirMouse}
-                    label={caps.gyroAirMouse ? 'Air-Mouse Ready' : 'Air-Mouse (HTTPS needed)'}
+                    label={caps.gyroAirMouse ? 'Air-Mouse' : 'Air-Mouse (HTTPS)'}
                   />
                   <Badge
                     ok={Boolean(hostAgent?.connected)}
-                    label={hostAgent?.connected ? 'Laptop Helper Connected' : 'Helper Disconnected'}
+                    label={hostAgent?.connected ? 'Helper Connected' : 'Helper Offline'}
                   />
                   {showTechSpecs && (
                     <>
@@ -100,7 +100,7 @@ export function CapabilityMatrix({ devices = [], hostAgent }) {
                 </div>
 
                 {showTechSpecs && caps.sandboxNotes && (
-                  <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-200 dark:border-slate-800">
+                  <p className="text-[11px] leading-relaxed text-stone-500 dark:text-zinc-400 pt-1 border-t border-stone-200 dark:border-zinc-800">
                     {caps.sandboxNotes}
                   </p>
                 )}

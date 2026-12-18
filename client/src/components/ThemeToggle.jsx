@@ -32,16 +32,16 @@ export function ThemeToggle({ theme, onToggle, compact = false }) {
       aria-label={`Switch to ${isDark ? 'light' : 'dark'} mode`}
       className={`inline-flex items-center gap-1.5 rounded-full border transition-colors cursor-pointer ${
         compact ? 'px-2.5 py-1 text-xs' : 'px-3 py-1.5 text-xs font-medium'
-      } bg-white/90 hover:bg-slate-100 border-slate-300 text-slate-700 dark:bg-slate-800/90 dark:hover:bg-slate-700 dark:border-slate-700 dark:text-slate-200`}
+      } bg-white hover:bg-stone-100 border-[#e5e3dc] text-stone-700 dark:bg-[#1c1c20] dark:hover:bg-[#27272a] dark:border-[#2c2c31] dark:text-zinc-200`}
     >
       {isDark ? (
         <>
-          <Sun className="w-3.5 h-3.5 text-amber-400" />
+          <Sun className="w-3.5 h-3.5 text-orange-400" />
           {!compact && <span>Light</span>}
         </>
       ) : (
         <>
-          <Moon className="w-3.5 h-3.5 text-indigo-600" />
+          <Moon className="w-3.5 h-3.5 text-stone-700" />
           {!compact && <span>Dark</span>}
         </>
       )}
