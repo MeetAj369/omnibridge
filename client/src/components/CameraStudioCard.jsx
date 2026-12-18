@@ -254,13 +254,20 @@ export function CameraStudioCard({
 
   return (
     <>
-      <div className="glass-panel rounded-xl p-5 space-y-3">
+      <div className="glass-panel rounded-2xl p-5 space-y-3.5">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Video className="w-4 h-4 text-stone-500 dark:text-zinc-400" />
-            <h3 className="text-sm font-semibold text-stone-900 dark:text-zinc-100">
-              Phone Camera
-            </h3>
+          <div className="flex items-center gap-2.5">
+            <span className="card-icon-badge">
+              <Video className="w-4 h-4" />
+            </span>
+            <div>
+              <h3 className="text-sm font-semibold text-stone-900 dark:text-zinc-100 leading-tight">
+                Phone Camera
+              </h3>
+              <p className="text-[11px] text-stone-500 dark:text-zinc-400">
+                144p–4K wireless webcam feed
+              </p>
+            </div>
           </div>
           <div className="flex items-center gap-1.5">
             <button
@@ -325,10 +332,12 @@ export function CameraStudioCard({
 
           {!isLive && (
             <div className="text-center px-4 space-y-1.5">
-              <VideoOff className="w-7 h-7 text-slate-500 mx-auto" />
-              <div className="text-xs font-medium text-slate-300">No camera stream active</div>
-              <p className="text-[11px] text-slate-400">
-                Open the <strong>Camera</strong> tab on your phone, pick <strong>144p to 4K</strong>, and tap Start.
+              <div className="w-10 h-10 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center mx-auto">
+                <VideoOff className="w-5 h-5 text-zinc-400" />
+              </div>
+              <div className="text-xs font-medium text-zinc-200">Camera Standby</div>
+              <p className="text-[11px] text-zinc-400 max-w-[230px] mx-auto leading-relaxed">
+                Open <strong>Camera</strong> on your phone, pick <strong>144p to 4K</strong>, and tap Back or Front Cam.
               </p>
             </div>
           )}

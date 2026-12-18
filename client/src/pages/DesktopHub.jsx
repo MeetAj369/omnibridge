@@ -5,7 +5,6 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
-  Circle,
   Clipboard,
   Copy,
   Database,
@@ -28,6 +27,7 @@ import { TelemetryPanel } from '../components/TelemetryPanel';
 import { CapabilityMatrix } from '../components/CapabilityMatrix';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { SetupGuideModal } from '../components/SetupGuideModal';
+import { StepHelpModal } from '../components/StepHelpModal';
 import { FeatureShowcaseModal } from '../components/FeatureShowcaseModal';
 import { FileDropCard } from '../components/FileDropCard';
 import { CameraStudioCard } from '../components/CameraStudioCard';
@@ -90,6 +90,7 @@ export function DesktopHub({
   const [clipInput, setClipInput] = useState('');
   const [copiedClip, setCopiedClip] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [helpStep, setHelpStep] = useState(null);
   const [featuresOpen, setFeaturesOpen] = useState(false);
   const [benchmarksOpen, setBenchmarksOpen] = useState(false);
   const [viewFilter, setViewFilter] = useState(
@@ -105,6 +106,7 @@ export function DesktopHub({
     function onKeyDown(e) {
       if (e.key === 'Escape') {
         setSetupOpen(false);
+        setHelpStep(null);
         setFeaturesOpen(false);
         setBenchmarksOpen(false);
       }
@@ -201,6 +203,11 @@ export function DesktopHub({
     (d) => d.role === 'mobile-remote' && d.online
   );
   const devicesPaired = connected && phoneOnline;
+  const isRemoteBrowser = !/^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname);
+  const qrBaseUrl = isRemoteBrowser
+    ? window.location.origin
+    : networkInfo?.publicClientUrl || networkInfo?.suggestedClientUrl || window.location.origin;
+  const pairUrl = roomCode ? `${qrBaseUrl}/?pair=${roomCode}` : qrBaseUrl;
 
   const showQr = viewFilter === 'all' || viewFilter === 'devices';
   const showCamera = viewFilter === 'all' || viewFilter === 'media';
@@ -220,6 +227,17 @@ export function DesktopHub({
         serverOrigin={window.location.origin}
         roomCode={roomCode}
         hostOnline={hostOnline}
+      />
+
+      <StepHelpModal
+        step={helpStep}
+        onClose={() => setHelpStep(null)}
+        roomCode={roomCode}
+        pairUrl={pairUrl}
+        hostOnline={hostOnline}
+        phoneOnline={phoneOnline}
+        onOpenHelperSetup={() => setSetupOpen(true)}
+        onSelectStep={(nextStep) => setHelpStep(nextStep)}
       />
 
       <FeatureShowcaseModal
@@ -336,94 +354,146 @@ export function DesktopHub({
       )}
 
       {/* Setup Checklist & View Tabs */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-5 space-y-3">
-        <div className="glass-panel rounded-xl p-3.5 grid grid-cols-1 md:grid-cols-3 gap-3">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-5 space-y-3.5">
+        <div className="glass-panel rounded-2xl p-2.5 grid grid-cols-1 md:grid-cols-3 gap-2">
           <button
             type="button"
             onClick={() => setSetupOpen(true)}
-            className="flex items-center gap-3 text-left rounded-lg px-3 py-2 hover:bg-stone-100 dark:hover:bg-zinc-800/60 transition cursor-pointer"
+            className={`flex items-center justify-between gap-3 text-left rounded-xl px-3.5 py-2.5 border transition cursor-pointer ${
+              hostOnline
+                ? 'border-transparent hover:bg-stone-100/70 dark:hover:bg-zinc-800/50'
+                : 'surface-well hover:border-[#ea580c]/50'
+            }`}
           >
-            {hostOnline ? (
-              <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
-            ) : (
-              <Circle className="w-5 h-5 text-rose-500 shrink-0" />
-            )}
-            <div>
-              <div className="text-xs font-semibold text-stone-900 dark:text-zinc-100">
-                1. Start OmniBridge Helper
-              </div>
-              <div className="text-[11px] text-stone-600 dark:text-zinc-400">
-                {hostOnline
-                  ? `Connected (${snapshot.hostAgent?.name || 'PC'})`
-                  : 'Waiting for OmniBridge Helper — click to download'}
+            <div className="flex items-center gap-3 min-w-0">
+              {hostOnline ? (
+                <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
+              ) : (
+                <span className="w-6 h-6 rounded-full bg-rose-500/12 border border-rose-500/35 text-rose-600 dark:text-rose-400 text-[11px] font-bold flex items-center justify-center shrink-0">
+                  1
+                </span>
+              )}
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-stone-900 dark:text-zinc-100">
+                  1. Start OmniBridge Helper
+                </div>
+                <div className="text-[11px] text-stone-600 dark:text-zinc-400 truncate">
+                  {hostOnline
+                    ? `Connected (${snapshot.hostAgent?.name || 'PC'})`
+                    : 'Waiting for OmniBridge Helper — click to download'}
+                </div>
               </div>
             </div>
+            {!hostOnline && (
+              <span className="shrink-0 text-[10px] font-semibold px-2.5 py-1 rounded-full bg-[#ea580c] text-white">
+                Get Helper
+              </span>
+            )}
           </button>
 
-          <div className="flex items-center gap-3 rounded-lg px-3 py-2">
-            {phoneOnline ? (
-              <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
-            ) : (
-              <Circle className="w-5 h-5 text-rose-500 shrink-0" />
-            )}
-            <div>
-              <div className="text-xs font-semibold text-stone-900 dark:text-zinc-100">
-                2. Scan QR on Your Phone
-              </div>
-              <div
-                className={`text-[11px] ${
-                  phoneOnline && !hostOnline
-                    ? 'text-[#ea580c] dark:text-[#fb923c] font-medium'
-                    : 'text-stone-600 dark:text-zinc-400'
-                }`}
-              >
-                {phoneOnline
-                  ? hostOnline
-                    ? directActive
-                      ? 'Phone paired · Direct P2P active'
-                      : 'Phone paired · Ready'
-                    : 'Phone scanned QR · Waiting for OmniBridge Helper to connect'
-                  : 'Not connected — scan QR code below'}
+          <button
+            type="button"
+            onClick={() => setHelpStep(2)}
+            className={`flex items-center justify-between gap-3 text-left rounded-xl px-3.5 py-2.5 border transition cursor-pointer ${
+              phoneOnline
+                ? 'border-transparent hover:bg-stone-100/70 dark:hover:bg-zinc-800/50'
+                : 'surface-well hover:border-[#ea580c]/50'
+            }`}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              {phoneOnline ? (
+                <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
+              ) : (
+                <span className="w-6 h-6 rounded-full bg-rose-500/12 border border-rose-500/35 text-rose-600 dark:text-rose-400 text-[11px] font-bold flex items-center justify-center shrink-0">
+                  2
+                </span>
+              )}
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-stone-900 dark:text-zinc-100">
+                  2. Scan QR on Your Phone
+                </div>
+                <div
+                  className={`text-[11px] ${
+                    phoneOnline && !hostOnline
+                      ? 'text-[#ea580c] dark:text-[#fb923c] font-medium'
+                      : 'text-stone-600 dark:text-zinc-400'
+                  }`}
+                >
+                  {phoneOnline
+                    ? hostOnline
+                      ? directActive
+                        ? 'Phone paired · Direct P2P active'
+                        : 'Phone paired · Ready'
+                      : 'Phone scanned QR · Waiting for OmniBridge Helper to connect'
+                    : 'Not connected — tap to view QR steps'}
+                </div>
               </div>
             </div>
-          </div>
+            {!phoneOnline && (
+              <span className="shrink-0 text-[10px] font-semibold px-2.5 py-1 rounded-full glass-pill text-stone-700 dark:text-zinc-200">
+                Show QR
+              </span>
+            )}
+          </button>
 
-          <div className="flex items-center gap-3 rounded-lg px-3 py-2">
-            {hostOnline && phoneOnline ? (
-              <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
-            ) : (
-              <Circle className="w-5 h-5 text-rose-500 shrink-0" />
-            )}
-            <div>
-              <div className="text-xs font-semibold text-stone-900 dark:text-zinc-100">
-                3. Ready to Control
-              </div>
-              <div className="text-[11px] text-stone-600 dark:text-zinc-400">
-                {hostOnline && phoneOnline
-                  ? 'Mouse, keyboard, files and camera ready'
-                  : phoneOnline && !hostOnline
-                    ? 'Waiting for OmniBridge Helper to connect'
-                    : 'Complete steps 1 and 2 to link devices'}
+          <button
+            type="button"
+            onClick={() => setHelpStep(3)}
+            className={`flex items-center justify-between gap-3 text-left rounded-xl px-3.5 py-2.5 border transition cursor-pointer ${
+              hostOnline && phoneOnline
+                ? 'border-emerald-500/30 bg-emerald-500/5 hover:bg-emerald-500/10'
+                : 'surface-well hover:border-[#ea580c]/50'
+            }`}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              {hostOnline && phoneOnline ? (
+                <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
+              ) : (
+                <span className="w-6 h-6 rounded-full bg-rose-500/12 border border-rose-500/35 text-rose-600 dark:text-rose-400 text-[11px] font-bold flex items-center justify-center shrink-0">
+                  3
+                </span>
+              )}
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-stone-900 dark:text-zinc-100">
+                  3. Ready to Control
+                </div>
+                <div className="text-[11px] text-stone-600 dark:text-zinc-400">
+                  {hostOnline && phoneOnline
+                    ? 'Mouse, keyboard, files and camera ready'
+                    : phoneOnline && !hostOnline
+                      ? 'Waiting for OmniBridge Helper to connect — tap for steps'
+                      : 'Remaining steps — tap to see what to do'}
+                </div>
               </div>
             </div>
-          </div>
+            {!(hostOnline && phoneOnline) && (
+              <span className="shrink-0 text-[10px] font-semibold px-2.5 py-1 rounded-full glass-pill text-stone-700 dark:text-zinc-200">
+                What&apos;s left
+              </span>
+            )}
+          </button>
         </div>
 
         {/* Clean Section Filter Bar */}
-        <div className="flex flex-wrap items-center gap-2">
-          {VIEW_TABS.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => selectViewFilter(tab.id)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer ${
-                viewFilter === tab.id
-                  ? 'bg-[#171614] border-[#171614] text-white dark:bg-zinc-100 dark:border-zinc-100 dark:text-zinc-950'
-                  : 'glass-pill text-stone-600 dark:text-zinc-300 hover:bg-stone-100 dark:hover:bg-zinc-800'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="surface-well rounded-full p-1 inline-flex flex-wrap items-center gap-1">
+            {VIEW_TABS.map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => selectViewFilter(tab.id)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
+                  viewFilter === tab.id
+                    ? 'bg-[#171614] text-white shadow-xs dark:bg-zinc-100 dark:text-zinc-950'
+                    : 'text-stone-600 dark:text-zinc-300 hover:text-stone-900 dark:hover:text-white'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          <span className="text-[11px] text-stone-500 dark:text-zinc-400 hidden sm:inline">
+            Files, Clipboard &amp; Camera work even before running the PC Helper.
+          </span>
         </div>
       </section>
 
@@ -478,10 +548,12 @@ export function DesktopHub({
             )}
 
             {showClipboard && (
-              <div className="glass-panel rounded-xl p-5 space-y-3">
+              <div className="glass-panel rounded-2xl p-5 space-y-3">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Clipboard className="w-4 h-4 text-stone-500 dark:text-zinc-400" />
+                  <div className="flex items-center gap-2.5">
+                    <span className="card-icon-badge">
+                      <Clipboard className="w-4 h-4" />
+                    </span>
                     <h3 className="text-sm font-semibold text-stone-900 dark:text-zinc-100">
                       Clipboard Sync
                     </h3>
@@ -536,10 +608,12 @@ export function DesktopHub({
             )}
 
             {showControls && (
-              <div className="glass-panel rounded-xl p-5 space-y-3">
+              <div className="glass-panel rounded-2xl p-5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Volume2 className="w-4 h-4 text-stone-500 dark:text-zinc-400" />
+                  <div className="flex items-center gap-2.5">
+                    <span className="card-icon-badge">
+                      <Volume2 className="w-4 h-4" />
+                    </span>
                     <h3 className="text-sm font-semibold text-stone-900 dark:text-zinc-100">
                       Playback &amp; Lock
                     </h3>
@@ -622,9 +696,11 @@ export function DesktopHub({
 
             {showRulesAndLogs && (
               <>
-                <div className="glass-panel rounded-xl p-5 space-y-3">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-stone-500 dark:text-zinc-400" />
+                <div className="glass-panel rounded-2xl p-5 space-y-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="card-icon-badge">
+                      <Sparkles className="w-4 h-4" />
+                    </span>
                     <h3 className="text-sm font-semibold text-stone-900 dark:text-zinc-100">
                       Automation
                     </h3>
@@ -658,9 +734,11 @@ export function DesktopHub({
                   </div>
                 </div>
 
-                <div className="glass-panel rounded-xl p-5 space-y-3">
-                  <div className="flex items-center gap-2">
-                    <Terminal className="w-4 h-4 text-stone-500 dark:text-zinc-400" />
+                <div className="glass-panel rounded-2xl p-5 space-y-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="card-icon-badge">
+                      <Terminal className="w-4 h-4" />
+                    </span>
                     <h3 className="text-sm font-semibold text-stone-900 dark:text-zinc-100">
                       Activity Log
                     </h3>

@@ -398,7 +398,21 @@ while ($true) {
 }
 `;
 
-  const encoded = Buffer.from(psScript, 'utf16le').toString('base64');
+  const marker = '::OMNIBRIDGE_PS1::';
+  const normalizedPs = psScript.replace(/\r?\n/g, '\r\n');
 
-  return `@echo off\r\ntitle OmniBridge Helper - Room ${safeCode}\r\npowershell.exe -NoProfile -STA -ExecutionPolicy Bypass -EncodedCommand ${encoded}\r\npause\r\n`;
+  // Keep cmd.exe command line under ~400 chars (cmd.exe enforces an 8,191-char limit).
+  // PowerShell reads the payload from the .cmd file itself into %TEMP% and runs -File cleanly.
+  const batHeader = [
+    '@echo off',
+    `title OmniBridge Helper - Room ${safeCode}`,
+    'set "OMNI_SELF=%~f0"',
+    `powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -Command "$raw=[IO.File]::ReadAllText($env:OMNI_SELF,[Text.Encoding]::UTF8);$tag='::'+'OMNIBRIDGE_PS1::';$idx=$raw.IndexOf($tag);if($idx -lt 0){throw 'Helper payload missing'};$tmp=Join-Path $env:TEMP ('OmniBridge-Helper-${safeCode}.ps1');[IO.File]::WriteAllText($tmp,$raw.Substring($idx+$tag.Length),[Text.Encoding]::UTF8);& powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $tmp"`,
+    'echo.',
+    'pause',
+    'exit /b %errorlevel%',
+    marker
+  ].join('\r\n');
+
+  return `${batHeader}\r\n${normalizedPs}\r\n`;
 }

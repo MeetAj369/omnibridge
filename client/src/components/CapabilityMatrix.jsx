@@ -22,12 +22,14 @@ export function CapabilityMatrix({ devices = [], hostAgent }) {
   const [showTechSpecs, setShowTechSpecs] = useState(false);
 
   return (
-    <div className="glass-panel rounded-xl p-5 space-y-3">
+    <div className="glass-panel rounded-2xl p-5 space-y-3.5">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="w-4 h-4 text-stone-500 dark:text-zinc-400" />
+        <div className="flex items-center gap-2.5">
+          <span className="card-icon-badge">
+            <ShieldCheck className="w-4 h-4" />
+          </span>
           <h3 className="text-sm font-semibold text-stone-900 dark:text-zinc-100">
-            Devices
+            Connected Devices
           </h3>
         </div>
 

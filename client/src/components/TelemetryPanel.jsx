@@ -26,10 +26,12 @@ export function TelemetryPanel({ hostAgent, telemetry, rttMs, onOpenSetup }) {
   const connected = Boolean(hostAgent?.connected);
 
   return (
-    <div className="glass-panel rounded-xl p-5 space-y-3">
+    <div className="glass-panel rounded-2xl p-5 space-y-3.5">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <Activity className="w-4 h-4 text-stone-500 dark:text-zinc-400 shrink-0" />
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="card-icon-badge">
+            <Activity className="w-4 h-4" />
+          </span>
           <h3 className="text-sm font-semibold text-stone-900 dark:text-zinc-100 truncate">
             PC Telemetry
           </h3>

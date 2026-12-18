@@ -23,13 +23,20 @@ export function QrPairingCard({ code, networkInfo, onRotateCode }) {
   }
 
   return (
-    <div className="glass-panel rounded-xl p-5 space-y-4">
+    <div className="glass-panel rounded-2xl p-5 space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <QrCode className="w-4 h-4 text-stone-500 dark:text-zinc-400" />
-          <h3 className="text-sm font-semibold text-stone-900 dark:text-zinc-100">
-            Pair Phone
-          </h3>
+        <div className="flex items-center gap-2.5">
+          <span className="card-icon-badge">
+            <QrCode className="w-4 h-4" />
+          </span>
+          <div>
+            <h3 className="text-sm font-semibold text-stone-900 dark:text-zinc-100 leading-tight">
+              Pair Your Phone
+            </h3>
+            <p className="text-[11px] text-stone-500 dark:text-zinc-400">
+              Scan with phone camera · No app needed
+            </p>
+          </div>
         </div>
         <button
           onClick={onRotateCode}
@@ -40,34 +47,30 @@ export function QrPairingCard({ code, networkInfo, onRotateCode }) {
         </button>
       </div>
 
-      <p className="text-xs text-stone-600 dark:text-zinc-400">
-        Scan with your phone camera to connect in Safari or Chrome.
-      </p>
-
-      <div className="flex items-center gap-4">
-        <div className="p-2 rounded-xl bg-white border border-stone-200 shrink-0">
+      <div className="surface-well rounded-xl p-3.5 flex items-center gap-4">
+        <div className="p-2 rounded-xl bg-white border border-stone-200/90 shadow-xs shrink-0">
           <QRCodeSVG
             value={pairUrl}
-            size={108}
+            size={104}
             level="H"
             imageSettings={{
               src: '/brand/app-icon.png',
-              height: 24,
-              width: 24,
+              height: 22,
+              width: 22,
               excavate: true
             }}
           />
         </div>
 
-        <div className="space-y-1 min-w-0">
+        <div className="space-y-1.5 min-w-0">
           <div className="text-[11px] font-medium text-stone-500 dark:text-zinc-400">
-            Pairing Code
+            6-Digit Room Code
           </div>
           <div className="text-xl xl:text-2xl font-mono font-semibold tracking-[0.14em] text-[#ea580c] dark:text-[#fb923c]">
             {code || '------'}
           </div>
-          <div className="text-[11px] text-stone-500 dark:text-zinc-500">
-            No phone app required
+          <div className="text-[11px] text-stone-600 dark:text-zinc-400 leading-snug">
+            Works on iPhone &amp; Android Chrome / Safari
           </div>
         </div>
       </div>
